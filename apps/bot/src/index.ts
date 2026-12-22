@@ -10,7 +10,7 @@ import {
   PermissionFlagsBits,
   TextChannel
 } from "discord.js";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 const token = process.env.DISCORD_TOKEN;
@@ -35,7 +35,7 @@ async function recordCase(
   metadata?: Record<string, unknown>
 ) {
   const result = await prisma.moderationCase.create({
-    data: { guildId, targetId, moderatorId, type, reason, metadata: metadata as object | undefined }
+    data: { guildId, targetId, moderatorId, type, reason, metadata: metadata as Prisma.InputJsonObject | undefined }
   });
   await prisma.auditEvent.create({
     data: {
@@ -43,15 +43,12 @@ async function recordCase(
       actorId: moderatorId,
       targetId,
       action: type,
-      metadata: { caseNumber: result.caseNumber, ...(metadata ?? {}) }
+      metadata: { caseNumber: result.caseNumber, ...(metadata ?? {}) } as Prisma.InputJsonObject
     }
   });
   return result;
 }
 
-async function recordAudit(guildId: string, actorId: string, action: string, targetId: string, metadata: Record<string, unknown>) {
-  await prisma.auditEvent.create({ data: { guildId, actorId, action, targetId, metadata } });
-}
 
 function hasPermission(interaction: { memberPermissions: { has: (permission: bigint) => boolean } | null }, permission: bigint) {
   return Boolean(interaction.memberPermissions?.has(permission));
