@@ -208,11 +208,72 @@ client.once(Events.ClientReady, async (readyClient) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
-  if (!interaction.isChatInputCommand() || !interaction.inGuild() || !interaction.guild) return;
+  if (!interaction.inGuild() || !interaction.guild) return;
   const guild = interaction.guild;
+  if (interaction.isButton() && interaction.customId.startsWith("self-role:")) {
+    const roleId = interaction.customId.slice("self-role:".length);
+    try {
+      const settings = await prisma.guildSettings.findUnique({ where: { guildId: guild.id } });
+      if (!(settings?.selfRoleIds ?? []).includes(roleId)) {
+        await interaction.reply({ content: "This role is no longer available for self-service.", ephemeral: true });
+        return;
+      }
+      const role = await guild.roles.fetch(roleId);
+      if (!role || role.managed || !role.editable) {
+        await interaction.reply({ content: "I cannot assign that role. Check my role hierarchy and permissions.", ephemeral: true });
+        return;
+      }
+      const member = await guild.members.fetch(interaction.user.id);
+      const removing = member.roles.cache.has(roleId);
+      if (removing) await member.roles.remove(roleId, "Self-service role panel");
+      else await member.roles.add(roleId, "Self-service role panel");
+      await prisma.auditEvent.create({ data: {
+        guildId: guild.id, actorId: interaction.user.id, targetId: interaction.user.id,
+        action: removing ? "SELF_ROLE_REMOVE" : "SELF_ROLE_ADD",
+        metadata: { roleId, roleName: role.name, source: "button-panel" }
+      } }).catch((error) => console.error("Self-role panel audit failed", error));
+      await interaction.reply({ content: removing ? `Removed **${role.name}** from your roles.` : `Added **${role.name}** to your roles.`, ephemeral: true });
+    } catch (error) {
+      console.error("Self-role panel interaction failed", error);
+      if (!interaction.replied) await interaction.reply({ content: "Could not update your role. Check permissions and try again.", ephemeral: true }).catch(() => undefined);
+    }
+    return;
+  }
+  if (!interaction.isChatInputCommand()) return;
   const actorId = interaction.user.id;
 
   try {
+    if (interaction.commandName === "role-panel") {
+      if (!hasPermission(interaction, PermissionFlagsBits.ManageRoles)) {
+        await interaction.reply({ content: "You need Manage Roles permission.", ephemeral: true });
+        return;
+      }
+      const destination = interaction.options.getChannel("channel", true);
+      if (!destination.isTextBased() || !("send" in destination)) {
+        await interaction.reply({ content: "Choose a text or announcement channel.", ephemeral: true });
+        return;
+      }
+      const settings = await prisma.guildSettings.findUnique({ where: { guildId: guild.id } });
+      const roleIds = (settings?.selfRoleIds ?? []).slice(0, 25);
+      const roles = (await Promise.all(roleIds.map((id) => guild.roles.fetch(id).catch(() => null))))
+        .filter((role): role is NonNullable<typeof role> => Boolean(role && !role.managed && role.editable));
+      if (!roles.length) {
+        await interaction.reply({ content: "No assignable self-service roles are configured. Configure them in the dashboard first.", ephemeral: true });
+        return;
+      }
+      const rows: ActionRowBuilder<ButtonBuilder>[] = [];
+      for (let i = 0; i < roles.length; i += 5) {
+        const row = new ActionRowBuilder<ButtonBuilder>();
+        for (const role of roles.slice(i, i + 5)) {
+          row.addComponents(new ButtonBuilder().setCustomId("self-role:" + role.id).setLabel(role.name.slice(0, 80)).setStyle(ButtonStyle.Secondary));
+        }
+        rows.push(row);
+      }
+      const heading = interaction.options.getString("title")?.trim() || "Choose your server roles";
+      await (destination as TextChannel).send({ content: heading, components: rows, allowedMentions: { parse: [] } });
+      await interaction.reply({ content: "Self-service role panel posted.", ephemeral: true });
+      return;
+    }
     if (interaction.commandName === "self-role") {
       const roleId = interaction.options.getString("role_id", true).trim();
       if (!/^\d{17,20}$/.test(roleId)) {
