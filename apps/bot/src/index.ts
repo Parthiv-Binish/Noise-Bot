@@ -14,6 +14,7 @@ import {
 } from "discord.js";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { commandDefinitions } from "./commands.js";
+import { findProfanity } from "./profanity.js";
 
 const prisma = new PrismaClient();
 const token = process.env.DISCORD_TOKEN;
@@ -22,7 +23,8 @@ if (!token) throw new Error("DISCORD_TOKEN is required");
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMessages
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent
   ]
 });
 const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;
@@ -99,6 +101,36 @@ client.once(Events.ClientReady, async (readyClient) => {
     console.log(`Registered ${commandDefinitions.length} slash commands${guildId ? " for the configured guild" : " globally"}.`);
   } catch (error) {
     console.error("Slash command registration failed", error);
+  }
+});
+
+client.on(Events.MessageCreate, async (message) => {
+  if (!message.guild || message.author.bot || !message.content) return;
+  const matchedTerm = findProfanity(message.content);
+  if (!matchedTerm) return;
+
+  try {
+    await message.delete();
+    const warning = await message.channel.send({
+      content: `⚠️ <@${message.author.id}> Your message was removed because it contained language blocked by this server's multilingual profanity filter.`
+    });
+    setTimeout(() => { void warning.delete().catch(() => undefined); }, 8_000);
+
+    const logChannel = message.guild.channels.cache.find(
+      (channel) => channel.name === "🛠〢ᴍᴏᴅꜱ-logs" && channel.isTextBased() && "send" in channel
+    );
+    if (logChannel && logChannel.isTextBased() && "send" in logChannel) {
+      await logChannel.send({
+        content: `🛡️ **AutoMod · Profanity removed**\\nMember: <@${message.author.id}> (${message.author.tag})\\nChannel: <#${message.channelId}>\\nMessage ID: ${message.id}\\nMatched term: ||${matchedTerm}||`
+      }).catch(() => undefined);
+    }
+    await recordCase(message.guild.id, message.author.id, client.user!.id, "AUTO_MOD", "Blocked multilingual profanity", {
+      channelId: message.channelId,
+      messageId: message.id,
+      matchedTerm
+    }).catch((error) => console.error("Could not record AutoMod case", error));
+  } catch (error) {
+    console.error("AutoMod could not remove a message. Check Manage Messages permission.", error);
   }
 });
 
