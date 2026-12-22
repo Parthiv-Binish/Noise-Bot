@@ -33,6 +33,31 @@ async function discordRequest(path: string, token: string, method: string, reaso
   });
 }
 
+async function logToModChannel(guildId: string, actorId: string, action: string, details: string, targetId?: string) {
+  try {
+    const config = discordConfig();
+    const response = await fetch(`https://discord.com/api/v10/guilds/${guildId}/channels`, { headers: { Authorization: `Bot ${config.botToken}` } });
+    if (!response.ok) throw new Error("Could not fetch server channels.");
+    const channels = await response.json() as any[];
+    const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[\uFE0E\uFE0F]/g, "").replace(/[^a-z0-9]+/g, "");
+    const expected = normalize("🛠〢ᴍᴏᴅꜱ-logs");
+    const channel = channels.find((item) => (item.type === 0 || item.type === 5) && (
+      normalize(String(item.name ?? "")) === expected ||
+      (normalize(String(item.name ?? "")).includes("mods") && normalize(String(item.name ?? "")).includes("logs")) ||
+      (normalize(String(item.name ?? "")).includes("mod") && normalize(String(item.name ?? "")).includes("logs"))
+    ));
+    if (!channel) throw new Error("Moderation log channel not found.");
+    const embed = { color: 0x5865F2, title: "Noise Bot · " + action.replaceAll("_", " "), description: details.slice(0, 4000),
+      fields: [{ name: "Performed by", value: "<@!" + actorId + ">", inline: true }, ...(targetId ? [{ name: "Target", value: "<@!" + targetId + ">", inline: true }] : [])],
+      timestamp: new Date().toISOString() };
+    const sent = await fetch(`https://discord.com/api/v10/channels/${channel.id}/messages`, {
+      method: "POST", headers: { Authorization: `Bot ${config.botToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ embeds: [embed], allowed_mentions: { parse: [] } })
+    });
+    if (!sent.ok) throw new Error("Discord rejected the log message.");
+  } catch (error) { console.error("Dashboard moderation log delivery failed", action, error); }
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!handleMethod(req, res, "POST")) return;
   if (!sameOrigin(req)) return res.status(403).json({ error: "Cross-origin request blocked." });
@@ -119,6 +144,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       RETURNING "caseNumber"`;
     await sql`INSERT INTO "AuditEvent" ("id", "guildId", "actorId", "action", "targetId", "metadata")
       VALUES (${crypto.randomUUID()}, ${access.guildId}, ${access.session.userId}, ${type}, ${targetId}, ${metadata}::jsonb)`;
+    await logToModChannel(access.guildId, access.session.userId, "DASHBOARD_" + type, "Dashboard moderation action **" + type + "** completed. Reason: " + reason + (action === "timeout" ? " · Duration: " + minutes + " minutes." : "."), targetId);
 
     return res.status(200).json({ success: true, action: type, caseNumber: rows[0]?.caseNumber ?? null });
   } catch (error) {
