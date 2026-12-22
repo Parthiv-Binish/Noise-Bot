@@ -14,12 +14,12 @@
 - Dashboard member search, bulk timeout/kick/ban, message edit/delete tools, and user-message deletion by user, channel and date range.
 - Self-service role allowlist managed from the dashboard, `/self-role` toggles and `/role-panel` interactive role buttons.
 - Repeated-message detection in addition to burst and link filtering.
-- Persistent GuildSettings and ScheduledMessage database tables.
+- Persistent GuildSettings and ScheduledMessage database tables.\n- Private `/ticket open` and `/ticket close` workflows with private channels, close buttons and persistent ticket records.\n- `/suggest` and `/report` create persistent community records; report content is private to staff through the authenticated dashboard.\n- `/poll` creates button polls with persistent votes; members may change their vote.\n- `/appeal` accepts appeals only from the member named in the referenced moderation case.\n- `/giveaway` creates timed giveaways with persistent button entries and automatic random winner announcements.\n- Message XP, cooldowns, level-up announcements and `/leaderboard`.\n- Community Hub in the web dashboard to review tickets, reports, suggestions, appeals, polls and giveaways.\n- Mention-spam protection and join-burst alerts; member join/leave and message edit/delete metadata logs.
 
 ## Requires external setup
 - Enable **Message Content Intent** under Discord Developer Portal → Bot → Privileged Gateway Intents, then set `ENABLE_MESSAGE_CONTENT_INTENT=true` in Render and redeploy the bot.
 - Grant the bot Manage Messages, Manage Channels, Move Members, View Channel and Read Message History as needed.
-- Keep the Render worker awake for continuous automod, voice events and scheduled delivery. Render Free may sleep while idle.
+- Set optional `TICKET_SUPPORT_ROLE_ID` in Render to grant a support role visibility inside new ticket channels.\n- Enable Message Content Intent and set `ENABLE_MESSAGE_CONTENT_INTENT=true` for text filtering and XP.\n- Keep the Render worker awake for continuous automod, voice events, giveaway completion and scheduled delivery. Render Free may sleep while idle.
 
 ## Remaining roadmap
 - Self-service role panels and reaction/button role menus.
