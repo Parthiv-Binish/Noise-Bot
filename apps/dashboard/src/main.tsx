@@ -176,7 +176,7 @@ function App() {
 }
 
 function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string;name:string;type:number}>; roles: Array<{id:string;name:string;color:number;position:number}>; mode: "automod" | "scheduled" }) {
-  const [automod, setAutomod] = useState({ enabled:false, bannedWords:[] as string[], blockLinks:false, antiSpam:false, repeatMessage:false, mentionSpam:false, antiRaid:false, maxRepeats:3, maxMessages:5, windowSeconds:5, welcomeEnabled:false, welcomeRules:"", communityDailyEnabled:false, communityChannelId:"", communityMorningTime:"08:00", communityEveningTime:"19:00" });
+  const [automod, setAutomod] = useState({ enabled:false, bannedWords:[] as string[], blockLinks:false, antiSpam:false, repeatMessage:false, mentionSpam:false, antiRaid:false, maxRepeats:3, maxMessages:5, windowSeconds:5, welcomeEnabled:false, welcomeRules:"", autoRoleId:"", communityDailyEnabled:false, communityChannelId:"", communityMorningTime:"08:00", communityEveningTime:"19:00" });
   const [words, setWords] = useState("");
   const [lobby, setLobby] = useState("");
   const [category, setCategory] = useState("");
@@ -191,7 +191,7 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
   async function load() {
     const data = await api<any>("/api/server/tools");
     const a = data.settings?.automod ?? {};
-    setAutomod({ enabled:a.enabled===true, bannedWords:Array.isArray(a.bannedWords)?a.bannedWords:[], blockLinks:a.blockLinks===true, antiSpam:a.antiSpam===true, repeatMessage:a.repeatMessage===true, mentionSpam:a.mentionSpam===true, antiRaid:a.antiRaid===true, maxRepeats:Number(a.maxRepeats)||3, maxMessages:Number(a.maxMessages)||5, windowSeconds:Number(a.windowSeconds)||5, welcomeEnabled:a.welcomeEnabled===true, welcomeRules:typeof a.welcomeRules==="string"?a.welcomeRules:"", communityDailyEnabled:a.communityDailyEnabled===true, communityChannelId:typeof a.communityChannelId==="string"?a.communityChannelId:"", communityMorningTime:typeof a.communityMorningTime==="string"?a.communityMorningTime:"08:00", communityEveningTime:typeof a.communityEveningTime==="string"?a.communityEveningTime:"19:00" });
+    setAutomod({ enabled:a.enabled===true, bannedWords:Array.isArray(a.bannedWords)?a.bannedWords:[], blockLinks:a.blockLinks===true, antiSpam:a.antiSpam===true, repeatMessage:a.repeatMessage===true, mentionSpam:a.mentionSpam===true, antiRaid:a.antiRaid===true, maxRepeats:Number(a.maxRepeats)||3, maxMessages:Number(a.maxMessages)||5, windowSeconds:Number(a.windowSeconds)||5, welcomeEnabled:a.welcomeEnabled===true, welcomeRules:typeof a.welcomeRules==="string"?a.welcomeRules:"", autoRoleId:typeof a.autoRoleId==="string"?a.autoRoleId:"", communityDailyEnabled:a.communityDailyEnabled===true, communityChannelId:typeof a.communityChannelId==="string"?a.communityChannelId:"", communityMorningTime:typeof a.communityMorningTime==="string"?a.communityMorningTime:"08:00", communityEveningTime:typeof a.communityEveningTime==="string"?a.communityEveningTime:"19:00" });
     setWords((a.bannedWords ?? []).join("\n"));
     setLobby(data.settings?.tempVoiceLobbyId ?? "");
     setCategory(data.settings?.tempVoiceCategoryId ?? "");
@@ -234,6 +234,7 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
     <p className="muted-text">Automatically send these server rules to every new member by direct message when they join.</p>
     <label className="toggle-row"><input type="checkbox" checked={automod.welcomeEnabled} onChange={e=>setAutomod({...automod,welcomeEnabled:e.target.checked})}/> Enable welcome rules DM for new members</label>
     <label>Welcome rules<textarea className="form-input" rows={7} maxLength={1800} value={automod.welcomeRules} onChange={e=>setAutomod({...automod,welcomeRules:e.target.value})} placeholder={"1. Be respectful to everyone.\\n2. No spam or advertising.\\n3. Follow moderator instructions."}/></label>
+    <label>Automatic join role<select className="form-input" value={automod.autoRoleId} onChange={e=>setAutomod({...automod,autoRoleId:e.target.value})}><option value="">No automatic role</option>{roles.filter(r=>r.position>0).map(role=><option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
     <p className="warning">Discord must have Server Members Intent enabled in the Developer Portal, and Render must have ENABLE_GUILD_MEMBERS_INTENT=true. Members who block server DMs may not receive the message.</p>
     <div className="divider"/>
     <h2>Daily community messages</h2>
@@ -329,7 +330,7 @@ function CommunityPanel() {
   }
   return <section className="action-panel">
     <div className="section-head"><div><h2>Community hub</h2><p>Review support tickets, suggestions, private reports and polls submitted through Noise Bot.</p></div><button className="action-submit" disabled={busy} onClick={()=>void load()}>Refresh</button></div>
-    <div className="action-grid"><label>Record type<select className="form-input" value={kind} onChange={e=>setKind(e.target.value)}><option value="ALL">All records</option><option value="TICKET">Support tickets</option><option value="SUGGESTION">Suggestions</option><option value="REPORT">Member reports</option><option value="POLL">Polls</option><option value="APPEAL">Appeals</option><option value="GIVEAWAY">Giveaways</option></select></label></div>
+    <div className="action-grid"><label>Record type<select className="form-input" value={kind} onChange={e=>setKind(e.target.value)}><option value="ALL">All records</option><option value="TICKET">Support tickets</option><option value="SUGGESTION">Suggestions</option><option value="REPORT">Member reports</option><option value="POLL">Polls</option><option value="APPEAL">Appeals</option><option value="GIVEAWAY">Giveaways</option><option value="MOD_NOTE">Moderator notes</option></select></label></div>
     {message&&<div className="action-success">{message}</div>}
     <div className="table-wrap"><table><thead><tr><th>Type</th><th>Subject</th><th>Submitted by</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody>
       {items.map(item=><tr key={item.id}><td><span className="type">{item.kind}</span></td><td><b>{item.title}</b><div className="muted-text reason">{item.content}</div>{item.channelId&&<small>Channel: {item.channelId}</small>}{item.targetId&&<small>Target: {item.targetId}</small>}</td><td>{item.creatorId}</td><td>{item.status}</td><td>{new Date(item.createdAt).toLocaleString()}</td><td><div className="action-footer">{item.status==="OPEN"&&<><button className="text-button" disabled={busy} onClick={()=>void update(item,item.kind==="TICKET"||item.kind==="POLL"?"CLOSED":"REVIEWED")}>{item.kind==="TICKET"||item.kind==="POLL"?"Close":"Mark reviewed"}</button><button className="text-button" disabled={busy} onClick={()=>void update(item,"RESOLVED")}>Resolve</button></>}</div></td></tr>)}
