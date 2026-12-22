@@ -172,7 +172,7 @@ function App() {
 }
 
 function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string;name:string;type:number}>; roles: Array<{id:string;name:string;color:number;position:number}>; mode: "automod" | "scheduled" }) {
-  const [automod, setAutomod] = useState({ enabled:false, bannedWords:[] as string[], blockLinks:false, antiSpam:false, maxMessages:5, windowSeconds:5 });
+  const [automod, setAutomod] = useState({ enabled:false, bannedWords:[] as string[], blockLinks:false, antiSpam:false, repeatMessage:false, maxRepeats:3, maxMessages:5, windowSeconds:5 });
   const [words, setWords] = useState("");
   const [lobby, setLobby] = useState("");
   const [category, setCategory] = useState("");
@@ -186,7 +186,7 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
   async function load() {
     const data = await api<any>("/api/server/tools");
     const a = data.settings?.automod ?? {};
-    setAutomod({ enabled:a.enabled===true, bannedWords:Array.isArray(a.bannedWords)?a.bannedWords:[], blockLinks:a.blockLinks===true, antiSpam:a.antiSpam===true, maxMessages:Number(a.maxMessages)||5, windowSeconds:Number(a.windowSeconds)||5 });
+    setAutomod({ enabled:a.enabled===true, bannedWords:Array.isArray(a.bannedWords)?a.bannedWords:[], blockLinks:a.blockLinks===true, antiSpam:a.antiSpam===true, repeatMessage:a.repeatMessage===true, maxRepeats:Number(a.maxRepeats)||3, maxMessages:Number(a.maxMessages)||5, windowSeconds:Number(a.windowSeconds)||5 });
     setWords((a.bannedWords ?? []).join("\n"));
     setLobby(data.settings?.tempVoiceLobbyId ?? "");
     setCategory(data.settings?.tempVoiceCategoryId ?? "");
@@ -216,6 +216,8 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
     <div className="action-grid">
       <label className="toggle-row"><input type="checkbox" checked={automod.blockLinks} onChange={e=>setAutomod({...automod,blockLinks:e.target.checked})}/> Delete links (http/https and discord.gg)</label>
       <label className="toggle-row"><input type="checkbox" checked={automod.antiSpam} onChange={e=>setAutomod({...automod,antiSpam:e.target.checked})}/> Detect message bursts</label>
+      <label className="toggle-row"><input type="checkbox" checked={automod.repeatMessage} onChange={e=>setAutomod({...automod,repeatMessage:e.target.checked})}/> Delete repeated messages</label>
+      <label>Repeated copies<input className="form-input" type="number" min="2" max="5" value={automod.maxRepeats} onChange={e=>setAutomod({...automod,maxRepeats:Number(e.target.value)})}/></label>
       <label>Maximum messages<input className="form-input" type="number" min="2" max="15" value={automod.maxMessages} onChange={e=>setAutomod({...automod,maxMessages:Number(e.target.value)})}/></label>
       <label>Time window (seconds)<input className="form-input" type="number" min="2" max="30" value={automod.windowSeconds} onChange={e=>setAutomod({...automod,windowSeconds:Number(e.target.value)})}/></label>
     </div>
