@@ -89,6 +89,27 @@ export const commandDefinitions = [
       { name: "Daily", value: "daily" }, { name: "Weekly", value: "weekly" }
     )),
   new SlashCommandBuilder()
+    .setName("community")
+    .setDescription("Manage friendly community messages.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addSubcommand((s) => s.setName("setup-daily").setDescription("Enable automatic good morning and evening posts.")
+      .addChannelOption((o) => o.setName("channel").setDescription("Channel for daily greetings").addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true))
+      .addStringOption((o) => o.setName("morning").setDescription("Morning time in 24h format, e.g. 08:00").setRequired(true).setMaxLength(5))
+      .addStringOption((o) => o.setName("evening").setDescription("Evening time in 24h format, e.g. 19:00").setRequired(true).setMaxLength(5)))
+    .addSubcommand((s) => s.setName("disable-daily").setDescription("Disable automatic daily greetings."))
+    .addSubcommand((s) => s.setName("appreciate").setDescription("Post a community appreciation message.")
+      .addStringOption((o) => o.setName("message").setDescription("Optional personal appreciation").setMaxLength(1500))),
+  new SlashCommandBuilder()
+    .setName("birthday")
+    .setDescription("Manage member birthdays and birthday wishes.")
+    .addSubcommand((s) => s.setName("set").setDescription("Save your birthday (month and day only).")
+      .addIntegerOption((o) => o.setName("month").setDescription("Birth month (1-12)").setMinValue(1).setMaxValue(12).setRequired(true))
+      .addIntegerOption((o) => o.setName("day").setDescription("Birth day").setMinValue(1).setMaxValue(31).setRequired(true)))
+    .addSubcommand((s) => s.setName("remove").setDescription("Remove your saved birthday."))
+    .addSubcommand((s) => s.setName("wish").setDescription("Post a birthday wish for a member.")
+      .addUserOption((o) => o.setName("member").setDescription("Member to celebrate").setRequired(true))),
+
+  new SlashCommandBuilder()
     .setName("ping")
     .setDescription("Check Noise Bot response."),
   new SlashCommandBuilder()
