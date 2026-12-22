@@ -140,6 +140,33 @@ client.on(Events.InteractionCreate, async (interaction) => {
       return;
     }
 
+    if (interaction.commandName === "unban") {
+      if (!hasPermission(interaction, PermissionFlagsBits.BanMembers)) { await interaction.reply({ content: "You need Ban Members permission.", ephemeral: true }); return; }
+      const userId = interaction.options.getString("user_id", true).trim();
+      const reason = interaction.options.getString("reason", true);
+      if (!/^\\d{17,20}$/.test(userId)) { await interaction.reply({ content: "Enter a valid Discord user ID.", ephemeral: true }); return; }
+      const ban = await guild.bans.fetch(userId).catch(() => null);
+      if (!ban) { await interaction.reply({ content: "That user is not currently banned.", ephemeral: true }); return; }
+      await guild.members.unban(userId, reason);
+      const entry = await recordCase(guild.id, userId, actorId, "UNBAN", reason);
+      await interaction.reply({ content: "Ban removed for <@" + userId + "> · Case #" + entry.caseNumber, ephemeral: true });
+      return;
+    }
+    if (interaction.commandName === "untimeout") {
+      if (!hasPermission(interaction, PermissionFlagsBits.ModerateMembers)) { await interaction.reply({ content: "You need Moderate Members permission.", ephemeral: true }); return; }
+      const target = interaction.options.getUser("member", true);
+      const eligibility = await canModerateTarget(guild.id, actorId, target.id);
+      if (!eligibility.allowed) { await interaction.reply({ content: eligibility.reason, ephemeral: true }); return; }
+      const member = await guild.members.fetch(target.id);
+      if (!member.isCommunicationDisabled()) { await interaction.reply({ content: "This member does not currently have an active timeout.", ephemeral: true }); return; }
+      if (!member.moderatable) { await interaction.reply({ content: "I cannot remove this timeout. Check my permissions and role hierarchy.", ephemeral: true }); return; }
+      const reason = interaction.options.getString("reason", true);
+      await member.timeout(null, reason);
+      const entry = await recordCase(guild.id, target.id, actorId, "UNTIMEOUT", reason);
+      await interaction.reply({ content: "Timeout removed for <@" + target.id + "> · Case #" + entry.caseNumber, ephemeral: true });
+      return;
+    }
+
     if (["timeout", "kick", "ban"].includes(interaction.commandName)) {
       const permission = interaction.commandName === "timeout"
         ? PermissionFlagsBits.ModerateMembers
