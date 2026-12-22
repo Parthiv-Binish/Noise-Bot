@@ -46,4 +46,4 @@ Discord OAuth identifies the user. The API then checks that the user is a member
 
 ## Database
 
-The bot uses Prisma. The dashboard API reads the same `ModerationCase` and `AuditEvent` tables using Neon's serverless Postgres driver. Run `npm run db:push` before the first bot start or apply the versioned SQL migration in `prisma/migrations`.
+The bot uses Prisma. The dashboard API reads the same `ModerationCase` and `AuditEvent` tables using Neon's serverless Postgres driver. Run `npm run db:migrate` before the first production bot start. The versioned SQL migration is in `packages/database/prisma/migrations`; `npm run db:push` is available for local schema iteration.
