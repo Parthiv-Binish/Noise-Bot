@@ -48,7 +48,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const minutes = Number(body.minutes ?? 60);
 
     if (!/^\d{17,20}$/.test(targetId)) return res.status(400).json({ error: "Enter a valid Discord user ID." });
-    if (!["warn", "timeout", "kick", "ban"].includes(action)) return res.status(400).json({ error: "Unsupported moderation action." });
+    if (!["warn", "timeout", "kick", "ban", "untimeout", "unban"].includes(action)) return res.status(400).json({ error: "Unsupported moderation action." });
     if (!reason || reason.length > 500) return res.status(400).json({ error: "A reason is required (maximum 500 characters)." });
     if (action === "timeout" && (!Number.isInteger(minutes) || minutes < 1 || minutes > 40320)) {
       return res.status(400).json({ error: "Timeout duration must be between 1 and 40,320 minutes." });
@@ -61,23 +61,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const administrator = actorIsOwner || (actorPermissions & PERMISSIONS.ADMINISTRATOR) !== 0n;
     const requiredPermission = action === "kick"
       ? PERMISSIONS.KICK_MEMBERS
-      : action === "ban" ? PERMISSIONS.BAN_MEMBERS : PERMISSIONS.MODERATE_MEMBERS;
+      : (action === "ban" || action === "unban") ? PERMISSIONS.BAN_MEMBERS : PERMISSIONS.MODERATE_MEMBERS;
     if (!administrator && (actorPermissions & requiredPermission) !== requiredPermission) {
       return res.status(403).json({ error: "Your Discord role does not have permission for this action." });
     }
 
-    const targetResponse = await fetch(
-      `https://discord.com/api/v10/guilds/${access.guildId}/members/${targetId}`,
-      { headers: { Authorization: `Bot ${config.botToken}` } }
-    );
-    if (targetResponse.status === 404) return res.status(404).json({ error: "That user is not a member of this server." });
-    if (!targetResponse.ok) return res.status(502).json({ error: "Discord could not verify the target member." });
-    const target = await targetResponse.json() as any;
-    if (target.user?.bot) return res.status(400).json({ error: "This dashboard action is limited to human members." });
-    if (targetId === access.guild.owner_id) return res.status(403).json({ error: "The server owner cannot be moderated." });
-
-    if (!actorIsOwner && highestRolePosition(target, access.roles) >= highestRolePosition(access.member, access.roles)) {
-      return res.status(403).json({ error: "Your highest role must be above the target member's highest role." });
+    let target: any = null;
+    if (action === "unban") {
+      const banResponse = await fetch(`https://discord.com/api/v10/guilds/${access.guildId}/bans/${targetId}`, { headers: { Authorization: `Bot ${config.botToken}` } });
+      if (banResponse.status === 404) return res.status(404).json({ error: "That user is not currently banned." });
+      if (!banResponse.ok) return res.status(502).json({ error: "Discord could not verify the ban." });
+      target = await banResponse.json();
+    } else {
+      const targetResponse = await fetch(`https://discord.com/api/v10/guilds/${access.guildId}/members/${targetId}`, { headers: { Authorization: `Bot ${config.botToken}` } });
+      if (targetResponse.status === 404) return res.status(404).json({ error: "That user is not a member of this server." });
+      if (!targetResponse.ok) return res.status(502).json({ error: "Discord could not verify the target member." });
+      target = await targetResponse.json() as any;
+      if (target.user?.bot) return res.status(400).json({ error: "This dashboard action is limited to human members." });
+      if (targetId === access.guild.owner_id) return res.status(403).json({ error: "The server owner cannot be moderated." });
+      if (!actorIsOwner && highestRolePosition(target, access.roles) >= highestRolePosition(access.member, access.roles)) return res.status(403).json({ error: "Your highest role must be above the target member's highest role." });
     }
 
     const databaseUrl = process.env.DATABASE_URL;
@@ -85,7 +87,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const sql = neon(databaseUrl);
     await sql`SELECT 1`;
 
-    if (action === "timeout") {
+    if (action === "untimeout") {
+      if (!target.communication_disabled_until || new Date(target.communication_disabled_until).getTime() <= Date.now()) return res.status(409).json({ error: "This member does not currently have an active timeout." });
+      const response = await discordRequest(`/guilds/${access.guildId}/members/${targetId}`, config.botToken, "PATCH", reason, { communication_disabled_until: null });
+      if (!response.ok) return res.status(response.status === 403 ? 403 : 502).json({ error: response.status === 403 ? "The bot cannot remove this timeout. Check its role and Moderate Members permission." : "Discord rejected the untimeout action." });
+    } else if (action === "unban") {
+      const response = await discordRequest(`/guilds/${access.guildId}/bans/${targetId}`, config.botToken, "DELETE", reason);
+      if (!response.ok) return res.status(response.status === 403 ? 403 : 502).json({ error: response.status === 403 ? "The bot cannot unban this user. Check its Ban Members permission." : "Discord rejected the unban action." });
+    } else if (action === "timeout") {
       const until = new Date(Date.now() + minutes * 60_000).toISOString();
       const response = await discordRequest(
         `/guilds/${access.guildId}/members/${targetId}`,
