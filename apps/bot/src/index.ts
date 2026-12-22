@@ -22,7 +22,9 @@ if (!token) throw new Error("DISCORD_TOKEN is required");
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMessages
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent,
+    GatewayIntentBits.GuildVoiceStates
   ]
 });
 const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;
@@ -66,6 +68,91 @@ async function canModerateTarget(guildId: string, actorId: string, targetId: str
     return { allowed: false, reason: "Your highest role must be above the target member's highest role." };
   }
   return { allowed: true, reason: "" };
+}
+
+
+const spamWindows = new Map<string, number[]>();
+const temporaryVoiceChannels = new Set<string>();
+
+client.on(Events.MessageCreate, async (message) => {
+  if (!message.guild || message.author.bot || message.webhookId) return;
+  try {
+    const settings = await prisma.guildSettings.findUnique({ where: { guildId: message.guild.id } });
+    const config = (settings?.automod ?? {}) as {
+      enabled?: boolean; bannedWords?: string[]; blockLinks?: boolean;
+      antiSpam?: boolean; maxMessages?: number; windowSeconds?: number;
+    };
+    if (!config.enabled) return;
+    const content = message.content.toLowerCase();
+    const banned = (config.bannedWords ?? []).some((word) => word && content.includes(word.toLowerCase()));
+    const link = config.blockLinks === true && /https?:\/\/|discord\.gg\//i.test(message.content);
+    const key = message.guild.id + ":" + message.author.id;
+    const now = Date.now();
+    const windowMs = Math.max(2, config.windowSeconds ?? 5) * 1000;
+    const history = (spamWindows.get(key) ?? []).filter((time) => now - time < windowMs);
+    history.push(now);
+    spamWindows.set(key, history);
+    const spam = config.antiSpam === true && history.length > Math.max(2, config.maxMessages ?? 5);
+    if (!banned && !link && !spam) return;
+    await message.delete().catch(() => undefined);
+    const reason = banned ? "Blocked word" : link ? "Blocked link" : "Anti-spam";
+    await recordCase(message.guild.id, message.author.id, client.user?.id ?? "0", "AUTOMOD_DELETE", reason, {
+      channelId: message.channelId, rule: reason
+    }).catch((error) => console.error("Automod audit failed", error));
+  } catch (error) {
+    console.error("Automod processing failed", error);
+  }
+});
+
+client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
+  try {
+    if (newState.guild && newState.channelId && newState.channelId !== oldState.channelId) {
+      const settings = await prisma.guildSettings.findUnique({ where: { guildId: newState.guild.id } });
+      if (settings?.tempVoiceLobbyId && newState.channelId === settings.tempVoiceLobbyId) {
+        const member = newState.member;
+        if (!member) return;
+        const channel = await newState.guild.channels.create({
+          name: (member.displayName + "'s room").slice(0, 100),
+          type: ChannelType.GuildVoice,
+          ...(settings.tempVoiceCategoryId ? { parent: settings.tempVoiceCategoryId } : {}),
+          permissionOverwrites: [
+            { id: member.id, allow: [PermissionFlagsBits.Connect, PermissionFlagsBits.ManageChannels] }
+          ]
+        });
+        temporaryVoiceChannels.add(channel.id);
+        await member.voice.setChannel(channel).catch(async () => {
+          temporaryVoiceChannels.delete(channel.id);
+          await channel.delete().catch(() => undefined);
+        });
+      }
+    }
+    if (oldState.channelId && temporaryVoiceChannels.has(oldState.channelId)) {
+      const oldChannel = oldState.channel;
+      if (oldChannel && oldChannel.members.size === 0) {
+        temporaryVoiceChannels.delete(oldChannel.id);
+        await oldChannel.delete().catch(() => undefined);
+      }
+    }
+  } catch (error) {
+    console.error("Temporary voice channel handler failed", error);
+  }
+});
+
+async function dispatchScheduledMessages() {
+  const due = await prisma.scheduledMessage.findMany({
+    where: { sentAt: null, sendAt: { lte: new Date() } },
+    orderBy: { sendAt: "asc" }, take: 10
+  });
+  for (const job of due) {
+    try {
+      const channel = await client.channels.fetch(job.channelId);
+      if (!channel || !channel.isTextBased() || !("send" in channel)) throw new Error("Scheduled destination is unavailable.");
+      await channel.send({ content: job.content, allowedMentions: { parse: [] } });
+      await prisma.scheduledMessage.update({ where: { id: job.id }, data: { sentAt: new Date() } });
+    } catch (error) {
+      console.error("Scheduled message delivery failed", job.id, error);
+    }
+  }
 }
 
 client.on(Events.GuildCreate, async (guild) => {
@@ -144,7 +231,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (!hasPermission(interaction, PermissionFlagsBits.BanMembers)) { await interaction.reply({ content: "You need Ban Members permission.", ephemeral: true }); return; }
       const userId = interaction.options.getString("user_id", true).trim();
       const reason = interaction.options.getString("reason", true);
-      if (!/^\\d{17,20}$/.test(userId)) { await interaction.reply({ content: "Enter a valid Discord user ID.", ephemeral: true }); return; }
+      if (!/^\d{17,20}$/.test(userId)) { await interaction.reply({ content: "Enter a valid Discord user ID.", ephemeral: true }); return; }
       const ban = await guild.bans.fetch(userId).catch(() => null);
       if (!ban) { await interaction.reply({ content: "That user is not currently banned.", ephemeral: true }); return; }
       await guild.members.unban(userId, reason);
