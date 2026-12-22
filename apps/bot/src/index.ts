@@ -12,6 +12,7 @@ import {
   TextChannel
 } from "discord.js";
 import { Prisma, PrismaClient } from "@prisma/client";
+import { commandDefinitions } from "./commands.js";
 
 const prisma = new PrismaClient();
 const token = process.env.DISCORD_TOKEN;
@@ -66,8 +67,14 @@ async function canModerateTarget(guildId: string, actorId: string, targetId: str
   return { allowed: true, reason: "" };
 }
 
-client.once(Events.ClientReady, (readyClient) => {
-  console.log(`Noise Bot online as ${readyClient.user.tag}`);
+client.once(Events.ClientReady, async (readyClient) => {
+  console.log(`Noise Bot online as ${readyClient.user.tag} · Application ID ${readyClient.application.id}`);
+  try {
+    await readyClient.application.commands.set(commandDefinitions, process.env.DISCORD_GUILD_ID);
+    console.log(`Registered ${commandDefinitions.length} slash commands${process.env.DISCORD_GUILD_ID ? " for the configured guild" : " globally"}.`);
+  } catch (error) {
+    console.error("Slash command registration failed", error);
+  }
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
