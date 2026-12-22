@@ -199,6 +199,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
       const scope = interaction.options.getString("scope") ?? "channel";
       const scanLimit = interaction.options.getInteger("scan_limit") ?? 1000;
+      const afterInput = interaction.options.getString("date_after");
+      const beforeInput = interaction.options.getString("date_before");
+      const afterTime = afterInput ? Date.parse(afterInput + "T00:00:00.000Z") : undefined;
+      const beforeTime = beforeInput ? Date.parse(beforeInput + "T00:00:00.000Z") : undefined;
+      if ((afterInput && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(afterInput) || !Number.isFinite(afterTime))) || (beforeInput && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(beforeInput) || !Number.isFinite(beforeTime))) || (afterTime !== undefined && beforeTime !== undefined && afterTime >= beforeTime)) {
+        await interaction.reply({ content: "Use valid YYYY-MM-DD dates, with date_after earlier than date_before.", ephemeral: true });
+        return;
+      }
       const botMember = await guild.members.fetchMe();
       let selectedChannels: TextChannel[] = [];
 
@@ -245,7 +253,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
             const page = await textChannel.messages.fetch({ limit: pageLimit, ...(before ? { before } : {}) });
             if (!page.size) break;
             scanned += page.size;
-            for (const message of page.values()) if (message.author.id === target.id) channelMatches.push(message);
+            for (const message of page.values()) if (message.author.id === target.id && (afterTime === undefined || message.createdTimestamp >= afterTime) && (beforeTime === undefined || message.createdTimestamp < beforeTime)) channelMatches.push(message);
             before = page.last()?.id;
             if (!before || page.size < pageLimit) break;
           }
@@ -323,7 +331,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         }
         await recordCase(guild.id, target.id, actorId, "PURGE_USER", "Confirmed user-message cleanup", {
           scope, channelsScanned: channelsVisited, channelsSkipped: skippedChannels,
-          scanned, matched: matches.length, deleted, failed, scanLimitReached
+          scanned, matched: matches.length, deleted, failed, scanLimitReached, dateAfter: afterInput ?? null, dateBefore: beforeInput ?? null
         });
         await button.editReply({
           content: `Cleanup finished · Deleted: **${deleted}** · Failed/skipped: **${failed}** · Scanned: **${scanned}** · Scope: **${scope}**`
