@@ -84,20 +84,50 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         repeatMessage: automod.repeatMessage === true, maxRepeats: Math.min(5, Math.max(2, Number(automod.maxRepeats) || 3)),
         maxMessages: Math.min(15, Math.max(2, Number(automod.maxMessages) || 5)),
         windowSeconds: Math.min(30, Math.max(2, Number(automod.windowSeconds) || 5)),
+        autoRoleId: ID.test(String(automod.autoRoleId ?? "")) ? String(automod.autoRoleId) : "",
         welcomeEnabled: automod.welcomeEnabled === true,
-        welcomeRules: typeof automod.welcomeRules === "string" ? automod.welcomeRules.trim().slice(0, 1800) : ""
+        welcomeRules: typeof automod.welcomeRules === "string" ? automod.welcomeRules.trim().slice(0, 1800) : "",
+        mentionSpam: automod.mentionSpam === true,
+        antiRaid: automod.antiRaid === true,
+        communityDailyEnabled: automod.communityDailyEnabled === true,
+        communityChannelId: ID.test(String(automod.communityChannelId ?? "")) ? String(automod.communityChannelId) : "",
+        communityMorningTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(automod.communityMorningTime ?? "")) ? String(automod.communityMorningTime) : "08:00",
+        communityEveningTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(automod.communityEveningTime ?? "")) ? String(automod.communityEveningTime) : "19:00"
       };
       const lobby = body.tempVoiceLobbyId ? String(body.tempVoiceLobbyId) : null;
       const category = body.tempVoiceCategoryId ? String(body.tempVoiceCategoryId) : null;
       const requestedSelfRoles = Array.isArray(body.selfRoleIds) ? body.selfRoleIds.map((v: unknown) => String(v)) : [];
       const validRoleIds = new Set(access.roles.filter((r: any) => r.id !== access.guildId && !r.managed).map((r: any) => r.id));
       const selfRoleIds = [...new Set(requestedSelfRoles)].filter((id: string) => ID.test(id) && validRoleIds.has(id)).slice(0, 50);
+      if (safeAutomod.autoRoleId && !validRoleIds.has(safeAutomod.autoRoleId)) safeAutomod.autoRoleId = "";
       if ((lobby && !ID.test(lobby)) || (category && !ID.test(category))) return fail(res, 400, "Invalid voice channel or category ID.");
       await db`INSERT INTO "GuildSettings" ("guildId", "automod", "tempVoiceLobbyId", "tempVoiceCategoryId", "selfRoleIds", "updatedAt")
         VALUES (${access.guildId}, ${JSON.stringify(safeAutomod)}::jsonb, ${lobby}, ${category}, ${selfRoleIds}, NOW())
         ON CONFLICT ("guildId") DO UPDATE SET "automod" = EXCLUDED."automod", "tempVoiceLobbyId" = EXCLUDED."tempVoiceLobbyId", "tempVoiceCategoryId" = EXCLUDED."tempVoiceCategoryId", "selfRoleIds" = EXCLUDED."selfRoleIds", "updatedAt" = NOW()`;
       await logToModChannel(access.guildId, access.session.userId, "DASHBOARD_SETTINGS_UPDATED", "Updated AutoMod, temporary voice and self-role settings. AutoMod: " + (safeAutomod.enabled ? "enabled" : "disabled") + "; links: " + (safeAutomod.blockLinks ? "blocked" : "allowed") + "; anti-spam: " + (safeAutomod.antiSpam ? "enabled" : "disabled") + "; repeat filter: " + (safeAutomod.repeatMessage ? "enabled" : "disabled") + ".");
       return res.status(200).json({ success: true });
+    }
+    if (body.action === "grant-vc-access") {
+      if (!can(access, 16n)) return fail(res, 403, "Manage Channels permission is required.");
+      const channelId = String(body.channelId ?? "");
+      const memberId = String(body.memberId ?? "");
+      const minutes = Number(body.minutes ?? 15);
+      if (!ID.test(channelId) || !ID.test(memberId) || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) return fail(res, 400, "Choose a valid voice channel, member and duration from 1 to 1,440 minutes.");
+      const [channelResponse, memberResponse] = await Promise.all([
+        discord("/channels/" + channelId, config.botToken),
+        discord("/guilds/" + access.guildId + "/members/" + memberId, config.botToken)
+      ]);
+      if (!channelResponse.ok || !memberResponse.ok) return fail(res, 400, "The channel or member could not be found in this server.");
+      const channelInfo = await channelResponse.json() as any;
+      const memberInfo = await memberResponse.json() as any;
+      if (channelInfo.guild_id !== access.guildId || channelInfo.type !== 2 || memberInfo.user?.bot) return fail(res, 400, "Select a voice channel and a human member from this server.");
+      const existing = (channelInfo.permission_overwrites ?? []).find((overwrite: any) => overwrite.id === memberId);
+      if (existing) return fail(res, 409, "This member already has a channel-specific permission overwrite. Remove or review it before granting temporary access, to avoid changing existing access.");
+      const permission = await discord("/channels/" + channelId + "/permissions/" + memberId, config.botToken, "PUT", { type: 1, allow: "1049600", deny: "0" });
+      if (!permission.ok) return fail(res, 502, "Discord could not grant access. Check the bot's Manage Channels permission.");
+      const expiresAt = Date.now() + minutes * 60_000;
+      await db`INSERT INTO "AuditEvent" ("id", "guildId", "actorId", action, "targetId", metadata, "createdAt") VALUES (${crypto.randomUUID()}, ${access.guildId}, ${access.session.userId}, 'VC_ACCESS_ACTIVE', ${memberId}, ${JSON.stringify({ channelId, expiresAt })}::jsonb, NOW())`;
+      return res.status(200).json({ success: true, channelId, memberId, expiresAt });
     }
     if (body.action === "schedule") {
       if (!can(access, 32n)) return fail(res, 403, "Manage Server permission is required.");

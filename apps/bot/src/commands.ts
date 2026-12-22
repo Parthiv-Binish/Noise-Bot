@@ -27,7 +27,11 @@ export const commandDefinitions = [
     .addSubcommand((s) => s.setName("remove-word").setDescription("Remove a blocked word or phrase.")
       .addStringOption((o) => o.setName("word").setDescription("Exact word or phrase to remove").setRequired(true).setMaxLength(80)))
     .addSubcommand((s) => s.setName("list-words").setDescription("Show the current blocked words."))
-    .addSubcommand((s) => s.setName("status").setDescription("Show automatic moderation status.")),
+    .addSubcommand((s) => s.setName("status").setDescription("Show automatic moderation status."))
+    .addSubcommand((s) => s.setName("mention-enable").setDescription("Enable mention-spam protection."))
+    .addSubcommand((s) => s.setName("mention-disable").setDescription("Disable mention-spam protection."))
+    .addSubcommand((s) => s.setName("raid-enable").setDescription("Enable join-burst raid alerts."))
+    .addSubcommand((s) => s.setName("raid-disable").setDescription("Disable join-burst raid alerts.")),
 
   new SlashCommandBuilder()
     .setName("badwords")
@@ -49,7 +53,10 @@ export const commandDefinitions = [
     .addSubcommand((s) => s.setName("set-rules").setDescription("Enable welcome DMs and set the rules sent to new members.")
       .addStringOption((o) => o.setName("rules").setDescription("Rules message sent by DM to every new member").setRequired(true).setMaxLength(1800)))
     .addSubcommand((s) => s.setName("disable").setDescription("Stop sending welcome rule DMs."))
-    .addSubcommand((s) => s.setName("status").setDescription("Show welcome DM configuration.")),
+    .addSubcommand((s) => s.setName("status").setDescription("Show welcome DM configuration."))
+    .addSubcommand((s) => s.setName("set-auto-role").setDescription("Automatically assign a role to new members.")
+      .addRoleOption((o) => o.setName("role").setDescription("Role to assign on join").setRequired(true)))
+    .addSubcommand((s) => s.setName("disable-auto-role").setDescription("Disable automatic join role assignment.")),
   new SlashCommandBuilder()
     .setName("announce")
     .setDescription("Send a message to a server channel.")
@@ -123,6 +130,50 @@ export const commandDefinitions = [
       .addUserOption((o) => o.setName("member").setDescription("Member to celebrate").setRequired(true))
       .addChannelOption((o) => o.setName("channel").setDescription("Destination channel (default: current channel)").addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))),
 
+  new SlashCommandBuilder()
+    .setName("ticket")
+    .setDescription("Open or close a private support ticket.")
+    .addSubcommand(s => s.setName("open").setDescription("Create a private support ticket.")
+      .addStringOption(o => o.setName("subject").setDescription("What do you need help with?").setRequired(true).setMaxLength(100))
+      .addStringOption(o => o.setName("details").setDescription("Describe the issue").setRequired(true).setMaxLength(1500)))
+    .addSubcommand(s => s.setName("close").setDescription("Close the ticket in this channel.")),
+  new SlashCommandBuilder()
+    .setName("suggest")
+    .setDescription("Submit a suggestion for the community.")
+    .addStringOption(o => o.setName("suggestion").setDescription("Your suggestion").setRequired(true).setMaxLength(1500)),
+  new SlashCommandBuilder()
+    .setName("report")
+    .setDescription("Privately report a member or issue to moderators.")
+    .addStringOption(o => o.setName("details").setDescription("Describe what happened").setRequired(true).setMaxLength(1500))
+    .addUserOption(o => o.setName("member").setDescription("Member involved (optional)")),
+  new SlashCommandBuilder()
+    .setName("poll")
+    .setDescription("Create a simple community poll.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
+    .addStringOption(o => o.setName("question").setDescription("Poll question").setRequired(true).setMaxLength(200))
+    .addStringOption(o => o.setName("option_a").setDescription("First option").setRequired(true).setMaxLength(80))
+    .addStringOption(o => o.setName("option_b").setDescription("Second option").setRequired(true).setMaxLength(80))
+    .addStringOption(o => o.setName("option_c").setDescription("Optional third option").setMaxLength(80)),
+  new SlashCommandBuilder()
+    .setName("appeal")
+    .setDescription("Appeal a moderation case.")
+    .addIntegerOption(o => o.setName("case_number").setDescription("Case number to appeal").setRequired(true).setMinValue(1))
+    .addStringOption(o => o.setName("reason").setDescription("Explain why the case should be reviewed").setRequired(true).setMaxLength(1500)),
+  new SlashCommandBuilder()
+    .setName("giveaway")
+    .setDescription("Create a community giveaway.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addStringOption(o => o.setName("prize").setDescription("Giveaway prize").setRequired(true).setMaxLength(150))
+    .addIntegerOption(o => o.setName("duration").setDescription("Duration in minutes (5–10080)").setRequired(true).setMinValue(5).setMaxValue(10080)),
+  new SlashCommandBuilder()
+    .setName("leaderboard")
+    .setDescription("Show the server XP leaderboard."),
+  new SlashCommandBuilder()
+    .setName("mod-note")
+    .setDescription("Add a private moderator note to a member's staff record.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
+    .addUserOption(o => o.setName("member").setDescription("Member the note is about").setRequired(true))
+    .addStringOption(o => o.setName("note").setDescription("Staff-only note").setRequired(true).setMaxLength(1500)),
   new SlashCommandBuilder()
     .setName("ping")
     .setDescription("Check Noise Bot response."),

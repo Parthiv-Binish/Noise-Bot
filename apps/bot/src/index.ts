@@ -130,6 +130,29 @@ const spamWindows = new Map<string, number[]>();
 const repeatedMessages = new Map<string, { value: string; count: number; timestamp: number }>();
 const temporaryVoiceChannels = new Set<string>();
 
+const xpCooldown = new Map<string, number>();
+client.on(Events.MessageCreate, async (message) => {
+  if (!message.guild || message.author.bot || message.webhookId || message.content.trim().length < 2) return;
+  const key = message.guild.id + ":" + message.author.id;
+  const now = Date.now();
+  if ((xpCooldown.get(key) ?? 0) > now) return;
+  xpCooldown.set(key, now + 60_000);
+  try {
+    const gained = 10 + Math.floor(Math.random() * 6);
+    const profile = await prisma.xpProfile.upsert({
+      where: { guildId_userId: { guildId: message.guild.id, userId: message.author.id } },
+      create: { guildId: message.guild.id, userId: message.author.id, xp: gained, messages: 1 },
+      update: { xp: { increment: gained }, messages: { increment: 1 } }
+    });
+    const level = Math.floor(Math.sqrt(profile.xp / 100));
+    if (level > profile.level) {
+      await prisma.xpProfile.update({ where: { id: profile.id }, data: { level } });
+      await message.channel.send({ content: "🎉 <@" + message.author.id + "> reached **Level " + level + "**! Keep it up.", allowedMentions: { users: [message.author.id] } }).catch(() => undefined);
+    }
+    if (xpCooldown.size > 20_000) for (const [entry, until] of xpCooldown) if (until < now) xpCooldown.delete(entry);
+  } catch (error) { console.error("XP tracking failed", error); }
+});
+
 client.on(Events.MessageCreate, async (message) => {
   if (!message.guild || message.author.bot || message.webhookId) return;
   try {
@@ -137,13 +160,14 @@ client.on(Events.MessageCreate, async (message) => {
     const config = (settings?.automod ?? {}) as {
       enabled?: boolean; bannedWords?: string[]; blockLinks?: boolean;
       antiSpam?: boolean; maxMessages?: number; windowSeconds?: number;
-      repeatMessage?: boolean; maxRepeats?: number;
+      repeatMessage?: boolean; maxRepeats?: number; mentionSpam?: boolean; maxMentions?: number;
     };
     if (!config.enabled) return;
     const content = message.content.toLowerCase();
     const blockedTerm = findBlockedTerm(message.content, config.bannedWords ?? []);
     const banned = blockedTerm !== null;
     const link = config.blockLinks === true && /https?:\/\/|discord\.gg\//i.test(message.content);
+    const mentionSpam = config.mentionSpam === true && (message.mentions.users.size + message.mentions.roles.size) > Math.max(3, config.maxMentions ?? 5);
     const key = message.guild.id + ":" + message.author.id;
     const now = Date.now();
     const windowMs = Math.max(2, config.windowSeconds ?? 5) * 1000;
@@ -159,9 +183,9 @@ client.on(Events.MessageCreate, async (message) => {
       for (const [entryKey, entry] of repeatedMessages) if (now - entry.timestamp > 60_000) repeatedMessages.delete(entryKey);
     }
     const repeated = config.repeatMessage === true && normalized.length > 0 && repeatCount >= Math.max(2, config.maxRepeats ?? 3);
-    if (!banned && !link && !spam && !repeated) return;
+    if (!banned && !link && !spam && !repeated && !mentionSpam) return;
     await message.delete().catch(() => undefined);
-    const reason = banned ? "Blocked word (" + (blockedTerm ?? "built-in/custom") + ")" : link ? "Blocked link" : repeated ? "Repeated message" : "Anti-spam";
+    const reason = banned ? "Blocked word (" + (blockedTerm ?? "built-in/custom") + ")" : link ? "Blocked link" : mentionSpam ? "Mention spam" : repeated ? "Repeated message" : "Anti-spam";
     await recordCase(message.guild.id, message.author.id, client.user?.id ?? "0", "AUTOMOD_DELETE", reason, {
       channelId: message.channelId, rule: reason
     }).catch((error) => console.error("Automod audit failed", error));
@@ -170,10 +194,26 @@ client.on(Events.MessageCreate, async (message) => {
   }
 });
 
+const recentJoins = new Map<string, number[]>();
 client.on(Events.GuildMemberAdd, async (member) => {
   try {
     const settings = await prisma.guildSettings.findUnique({ where: { guildId: member.guild.id } });
-    const config = (settings?.automod ?? {}) as { welcomeEnabled?: boolean; welcomeRules?: string };
+    const config = (settings?.automod ?? {}) as { welcomeEnabled?: boolean; welcomeRules?: string; antiRaid?: boolean; autoRoleId?: string };
+    await sendBotActionLog(member.guild, "MEMBER_JOINED", client.user?.id ?? "0", "New member joined: " + member.user.tag + " (" + member.id + ").", member.id).catch(() => undefined);
+    const now = Date.now();
+    const joins = (recentJoins.get(member.guild.id) ?? []).filter((time) => now - time < 30_000);
+    joins.push(now);
+    recentJoins.set(member.guild.id, joins);
+    if (config.antiRaid === true && joins.length >= 8) {
+      await sendBotActionLog(member.guild, "ANTI_RAID_JOIN_BURST", client.user?.id ?? "0", "Join burst detected: " + joins.length + " members joined within 30 seconds. No automatic bans or kicks were applied.", member.id).catch(() => undefined);
+    }
+    if (config.autoRoleId) {
+      const role = await member.guild.roles.fetch(config.autoRoleId).catch(() => null);
+      if (role?.editable && !role.managed) {
+        await member.roles.add(role, "Configured Noise Bot automatic join role").catch((error) => console.error("Automatic join role assignment failed", error));
+        await sendBotActionLog(member.guild, "AUTO_ROLE_ASSIGNED", client.user?.id ?? "0", "Assigned automatic join role " + role.name + " to " + member.user.tag + ".", member.id).catch(() => undefined);
+      }
+    }
     if (config.welcomeEnabled !== true || !config.welcomeRules?.trim()) return;
     const message = [
       `Welcome to **${member.guild.name}**, ${member.user.username}!`,
@@ -185,11 +225,25 @@ client.on(Events.GuildMemberAdd, async (member) => {
     ].join("\\n");
     await member.send({ content: message, allowedMentions: { parse: [] } });
     await sendBotActionLog(member.guild, "WELCOME_DM_SENT", client.user?.id ?? "0", "Welcome rules DM delivered to " + member.user.tag + ".", member.id).catch((error) => console.error("Welcome DM log failed", error));
-    console.log(`Sent welcome rules DM to ${member.user.tag} in ${member.guild.id}.`);
   } catch (error) {
-    console.warn(`Could not send welcome rules DM to member ${member.id}; their DMs may be closed.`, error);
+    console.warn(`Member join automation failed for ${member.id}.`, error);
   }
 });
+
+client.on(Events.GuildMemberRemove, async (member) => {
+  await sendBotActionLog(member.guild, "MEMBER_LEFT", client.user?.id ?? "0", "Member left: " + member.user.tag + " (" + member.id + ").", member.id).catch((error) => console.error("Member leave log failed", error));
+});
+
+client.on(Events.MessageDelete, async (message) => {
+  if (!message.guild || message.author?.bot) return;
+  await sendBotActionLog(message.guild, "MESSAGE_DELETED", client.user?.id ?? "0", "Message deleted · Channel <#" + message.channelId + "> · Message ID " + message.id + ".", message.author?.id).catch(() => undefined);
+});
+
+client.on(Events.MessageUpdate, async (oldMessage, newMessage) => {
+  if (!newMessage.guild || newMessage.author?.bot) return;
+  await sendBotActionLog(newMessage.guild, "MESSAGE_EDITED", client.user?.id ?? "0", "Message edited · Channel <#" + newMessage.channelId + "> · Message ID " + newMessage.id + ".", newMessage.author?.id).catch(() => undefined);
+});
+
 
 client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
   try {
@@ -297,6 +351,25 @@ async function dispatchScheduledMessages() {
   }
 }
 
+async function dispatchGiveaways() {
+  const open = await prisma.communityItem.findMany({ where: { kind: "GIVEAWAY", status: "OPEN" }, take: 50 });
+  for (const giveaway of open) {
+    const meta = giveaway.metadata as { endsAt?: string } | null;
+    if (!meta?.endsAt || new Date(meta.endsAt).getTime() > Date.now()) continue;
+    try {
+      const entries = await prisma.communityVote.findMany({ where: { itemId: giveaway.id, choice: "ENTER" }, select: { userId: true } });
+      const winner = entries.length ? entries[Math.floor(Math.random() * entries.length)].userId : null;
+      await prisma.communityItem.update({ where: { id: giveaway.id }, data: { status: "ENDED", metadata: { ...(meta as Record<string, unknown>), winnerId: winner, entryCount: entries.length } as Prisma.InputJsonObject } });
+      const channel = giveaway.channelId ? await client.channels.fetch(giveaway.channelId).catch(() => null) : null;
+      if (channel && channel.isTextBased() && "send" in channel) {
+        await channel.send({ content: winner ? "🎉 Giveaway ended! Congratulations <@" + winner + "> — you won **" + giveaway.title + "**! (" + entries.length + " entries)" : "🎁 Giveaway ended with no entries: **" + giveaway.title + "**.", allowedMentions: { users: winner ? [winner] : [] } });
+      }
+      const guild = await client.guilds.fetch(giveaway.guildId).catch(() => null);
+      if (guild) await sendBotActionLog(guild, "GIVEAWAY_ENDED", client.user?.id ?? "0", "Giveaway ended: " + giveaway.title + " · Entries " + entries.length + (winner ? " · Winner " + winner : " · No entries")).catch(() => undefined);
+    } catch (error) { console.error("Giveaway completion failed", giveaway.id, error); }
+  }
+}
+
 client.on(Events.GuildCreate, async (guild) => {
   console.log(`Noise Bot joined guild ${guild.name} (${guild.id})`);
   const application = client.application;
@@ -319,7 +392,7 @@ client.once(Events.ClientReady, async (readyClient) => {
   } catch (error) {
     console.error("Moderation database connection failed; moderation persistence is unavailable.", error);
   }
-  setInterval(() => { void expireVcAccess(client).catch((error) => console.error("VC expiry tick failed", error)); void dispatchScheduledMessages().catch((error) => console.error("Scheduler tick failed", error)); void dispatchDailyCommunityMessages().catch((error) => console.error("Community scheduler tick failed", error)); }, 30_000);
+  setInterval(() => { void expireVcAccess(client).catch((error) => console.error("VC expiry tick failed", error)); void dispatchScheduledMessages().catch((error) => console.error("Scheduler tick failed", error)); void dispatchDailyCommunityMessages().catch((error) => console.error("Community scheduler tick failed", error)); void dispatchGiveaways().catch((error) => console.error("Giveaway scheduler tick failed", error)); }, 30_000);
   try {
     const configuredGuildId = process.env.DISCORD_GUILD_ID;
     const singleGuildId = readyClient.guilds.cache.size === 1 ? readyClient.guilds.cache.first()?.id : undefined;
@@ -403,6 +476,45 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
     return;
   }
+  if (interaction.isButton() && interaction.customId.startsWith("ticket-close:")) {
+    const itemId = interaction.customId.slice("ticket-close:".length);
+    try {
+      const ticket = await prisma.communityItem.findFirst({ where: { id: itemId, guildId: guild.id, kind: "TICKET", status: "OPEN" } });
+      if (!ticket || ticket.channelId !== interaction.channelId) { await interaction.reply({ content: "This ticket is already closed or unavailable.", ephemeral: true }); return; }
+      if (ticket.creatorId !== interaction.user.id && !hasPermission(interaction, PermissionFlagsBits.ManageChannels)) { await interaction.reply({ content: "Only the ticket creator or a moderator can close this ticket.", ephemeral: true }); return; }
+      await prisma.communityItem.update({ where: { id: ticket.id }, data: { status: "CLOSED" } });
+      const channel = await guild.channels.fetch(interaction.channelId);
+      if (channel && channel.type === ChannelType.GuildText) {
+        await channel.permissionOverwrites.edit(ticket.creatorId, { SendMessages: false }).catch(() => undefined);
+        await channel.setName(("closed-" + channel.name).slice(0, 100)).catch(() => undefined);
+      }
+      await interaction.reply({ content: "Ticket closed. Staff can still review its history.", ephemeral: true });
+      await sendBotActionLog(guild, "TICKET_CLOSED", interaction.user.id, "Ticket closed: " + ticket.title, ticket.creatorId).catch(() => undefined);
+    } catch (error) { console.error("Ticket close failed", error); if (!interaction.replied) await interaction.reply({ content: "Could not close this ticket.", ephemeral: true }).catch(() => undefined); }
+    return;
+  }
+  if (interaction.isButton() && interaction.customId.startsWith("giveaway-enter:")) {
+    const itemId = interaction.customId.slice("giveaway-enter:".length);
+    try {
+      const giveaway = await prisma.communityItem.findFirst({ where: { id: itemId, guildId: guild.id, kind: "GIVEAWAY", status: "OPEN" } });
+      const meta = giveaway?.metadata as { endsAt?: string } | null;
+      if (!giveaway || !meta?.endsAt || new Date(meta.endsAt).getTime() <= Date.now()) { await interaction.reply({ content: "This giveaway has ended.", ephemeral: true }); return; }
+      await prisma.communityVote.upsert({ where: { itemId_userId: { itemId, userId: interaction.user.id } }, create: { itemId, userId: interaction.user.id, choice: "ENTER" }, update: { choice: "ENTER" } });
+      await interaction.reply({ content: "You're entered in the giveaway. Good luck!", ephemeral: true });
+    } catch (error) { console.error("Giveaway entry failed", error); if (!interaction.replied) await interaction.reply({ content: "Could not enter this giveaway.", ephemeral: true }).catch(() => undefined); }
+    return;
+  }
+  if (interaction.isButton() && interaction.customId.startsWith("poll:")) {
+    const [, itemId, choice] = interaction.customId.split(":");
+    if (!itemId || !choice) return;
+    try {
+      const poll = await prisma.communityItem.findFirst({ where: { id: itemId, guildId: guild.id, kind: "POLL", status: "OPEN" } });
+      if (!poll) { await interaction.reply({ content: "This poll is closed or unavailable.", ephemeral: true }); return; }
+      await prisma.communityVote.upsert({ where: { itemId_userId: { itemId, userId: interaction.user.id } }, create: { itemId, userId: interaction.user.id, choice }, update: { choice } });
+      await interaction.reply({ content: "Vote recorded. You can change it by choosing another option.", ephemeral: true });
+    } catch (error) { console.error("Poll vote failed", error); if (!interaction.replied) await interaction.reply({ content: "Could not record your vote.", ephemeral: true }).catch(() => undefined); }
+    return;
+  }
   if (!interaction.isChatInputCommand()) return;
   const actorId = interaction.user.id;
 
@@ -414,6 +526,104 @@ client.on(Events.InteractionCreate, async (interaction) => {
     .catch((error) => console.error("Command usage log failed", error));
 
   try {
+    if (interaction.commandName === "ticket") {
+      const sub = interaction.options.getSubcommand();
+      if (sub === "open") {
+        await interaction.deferReply({ ephemeral: true });
+        const subject = interaction.options.getString("subject", true).trim();
+        const details = interaction.options.getString("details", true).trim();
+        const supportRoleId = process.env.TICKET_SUPPORT_ROLE_ID;
+        const supportRole = supportRoleId ? await guild.roles.fetch(supportRoleId).catch(() => null) : null;
+        const safeName = subject.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 35) || "support";
+        const channel = await guild.channels.create({
+          name: "ticket-" + safeName, type: ChannelType.GuildText,
+          permissionOverwrites: [
+            { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
+            { id: interaction.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles] },
+            { id: client.user!.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageChannels] },
+            ...(supportRole ? [{ id: supportRole.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }] : [])
+          ], reason: "Support ticket opened by " + interaction.user.tag
+        });
+        try {
+          const ticket = await prisma.communityItem.create({ data: { guildId: guild.id, kind: "TICKET", status: "OPEN", title: subject, content: details, creatorId: interaction.user.id, channelId: channel.id } });
+          const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("ticket-close:" + ticket.id).setLabel("Close ticket").setStyle(ButtonStyle.Danger));
+          await channel.send({ content: "<@" + interaction.user.id + "> " + (supportRole ? "<@&" + supportRole.id + ">" : "Support team") + "\\n**" + subject + "**\\n" + details, components: [row], allowedMentions: { users: [interaction.user.id], roles: supportRole ? [supportRole.id] : [] } });
+          await sendBotActionLog(guild, "TICKET_OPENED", interaction.user.id, "Ticket created: <#" + channel.id + "> · " + subject, interaction.user.id).catch(() => undefined);
+          await interaction.editReply("Your private support ticket is ready: <#" + channel.id + ">.");
+        } catch (error) { await channel.delete("Ticket setup failed").catch(() => undefined); throw error; }
+      } else {
+        const ticket = await prisma.communityItem.findFirst({ where: { guildId: guild.id, channelId: interaction.channelId, kind: "TICKET", status: "OPEN" } });
+        if (!ticket) { await interaction.reply({ content: "This channel is not an open Noise ticket.", ephemeral: true }); return; }
+        if (ticket.creatorId !== interaction.user.id && !hasPermission(interaction, PermissionFlagsBits.ManageChannels)) { await interaction.reply({ content: "Only the ticket creator or a moderator can close this ticket.", ephemeral: true }); return; }
+        await prisma.communityItem.update({ where: { id: ticket.id }, data: { status: "CLOSED" } });
+        const channel = await guild.channels.fetch(interaction.channelId);
+        if (channel && channel.type === ChannelType.GuildText) { await channel.permissionOverwrites.edit(ticket.creatorId, { SendMessages: false }).catch(() => undefined); await channel.setName(("closed-" + channel.name).slice(0, 100)).catch(() => undefined); }
+        await interaction.reply("Ticket closed.");
+        await sendBotActionLog(guild, "TICKET_CLOSED", interaction.user.id, "Ticket closed: " + ticket.title, ticket.creatorId).catch(() => undefined);
+      }
+      return;
+    }
+    if (interaction.commandName === "mod-note") {
+      if (!hasPermission(interaction, PermissionFlagsBits.ManageMessages)) { await interaction.reply({ content: "Manage Messages permission is required.", ephemeral: true }); return; }
+      const target = interaction.options.getUser("member", true);
+      const note = interaction.options.getString("note", true).trim();
+      const record = await prisma.communityItem.create({ data: { guildId: guild.id, kind: "MOD_NOTE", title: "Moderator note", content: note, creatorId: actorId, targetId: target.id, status: "OPEN" } });
+      await prisma.auditEvent.create({ data: { guildId: guild.id, actorId, targetId: target.id, action: "MODERATOR_NOTE_ADDED", metadata: { itemId: record.id } } }).catch(() => undefined);
+      await sendBotActionLog(guild, "MODERATOR_NOTE_ADDED", actorId, "A private staff note was added for <@" + target.id + ">.", target.id).catch(() => undefined);
+      await interaction.reply({ content: "Private moderator note saved to the staff dashboard.", ephemeral: true });
+      return;
+    }
+    if (interaction.commandName === "suggest" || interaction.commandName === "report") {
+      const isReport = interaction.commandName === "report";
+      const content = interaction.options.getString(isReport ? "details" : "suggestion", true).trim();
+      const target = isReport ? interaction.options.getUser("member") : null;
+      const item = await prisma.communityItem.create({ data: { guildId: guild.id, kind: isReport ? "REPORT" : "SUGGESTION", title: isReport ? "Member report" : "Community suggestion", content, creatorId: interaction.user.id, targetId: target?.id ?? null, metadata: { sourceChannelId: interaction.channelId } } });
+      await prisma.auditEvent.create({ data: { guildId: guild.id, actorId: interaction.user.id, targetId: target?.id ?? null, action: isReport ? "MEMBER_REPORT_SUBMITTED" : "SUGGESTION_SUBMITTED", metadata: { itemId: item.id } } }).catch(() => undefined);
+      await sendBotActionLog(guild, isReport ? "MEMBER_REPORT_SUBMITTED" : "SUGGESTION_SUBMITTED", interaction.user.id, (isReport ? "Private report" : "Suggestion") + " received · Record " + item.id, target?.id).catch(() => undefined);
+      await interaction.reply({ content: isReport ? "Your report has been sent privately to moderators." : "Your suggestion has been submitted. Thank you!", ephemeral: true });
+      return;
+    }
+    if (interaction.commandName === "poll") {
+      const question = interaction.options.getString("question", true).trim();
+      const options = [interaction.options.getString("option_a", true).trim(), interaction.options.getString("option_b", true).trim(), interaction.options.getString("option_c")?.trim()].filter((v): v is string => Boolean(v));
+      const item = await prisma.communityItem.create({ data: { guildId: guild.id, kind: "POLL", status: "OPEN", title: question, content: options.join("\\n"), creatorId: interaction.user.id, channelId: interaction.channelId, metadata: { options } } });
+      const embed = new EmbedBuilder().setColor(0x5865F2).setTitle("📊 " + question).setDescription(options.map((option, index) => String.fromCharCode(65 + index) + ". " + option).join("\\n")).setFooter({ text: "Vote below · You can change your vote" }).setTimestamp();
+      const row = new ActionRowBuilder<ButtonBuilder>().addComponents(options.map((option, index) => new ButtonBuilder().setCustomId("poll:" + item.id + ":" + String.fromCharCode(65 + index)).setLabel(option.slice(0, 80)).setStyle(ButtonStyle.Secondary)));
+      await interaction.reply({ embeds: [embed], components: [row] });
+      await sendBotActionLog(guild, "POLL_CREATED", interaction.user.id, "Poll created: " + question).catch(() => undefined);
+      return;
+    }
+    if (interaction.commandName === "appeal") {
+      const caseNumber = interaction.options.getInteger("case_number", true);
+      const reason = interaction.options.getString("reason", true).trim();
+      const moderationCase = await prisma.moderationCase.findFirst({ where: { guildId: guild.id, caseNumber } });
+      if (!moderationCase || moderationCase.targetId !== actorId) {
+        await interaction.reply({ content: "You can only appeal a moderation case recorded against your own account.", ephemeral: true }); return;
+      }
+      const existing = await prisma.communityItem.findFirst({ where: { guildId: guild.id, kind: "APPEAL", creatorId: actorId, status: "OPEN", metadata: { path: ["caseNumber"], equals: caseNumber } } });
+      if (existing) { await interaction.reply({ content: "You already have an open appeal for this case.", ephemeral: true }); return; }
+      const appeal = await prisma.communityItem.create({ data: { guildId: guild.id, kind: "APPEAL", title: "Appeal for case #" + caseNumber, content: reason, creatorId: actorId, targetId: moderationCase.targetId, metadata: { caseNumber } } });
+      await sendBotActionLog(guild, "MODERATION_APPEAL_SUBMITTED", actorId, "Appeal submitted for case #" + caseNumber + " · Record " + appeal.id, actorId).catch(() => undefined);
+      await interaction.reply({ content: "Your appeal has been submitted for moderator review.", ephemeral: true });
+      return;
+    }
+    if (interaction.commandName === "giveaway") {
+      const prize = interaction.options.getString("prize", true).trim();
+      const duration = interaction.options.getInteger("duration", true);
+      const endsAt = new Date(Date.now() + duration * 60_000);
+      const item = await prisma.communityItem.create({ data: { guildId: guild.id, kind: "GIVEAWAY", status: "OPEN", title: prize, content: prize, creatorId: actorId, channelId: interaction.channelId, metadata: { endsAt: endsAt.toISOString() } } });
+      const embed = new EmbedBuilder().setColor(0xF1C40F).setTitle("🎁 Giveaway").setDescription("**Prize:** " + prize + "\\n**Ends:** <t:" + Math.floor(endsAt.getTime()/1000) + ":R>\\nClick below to enter.").setTimestamp();
+      const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("giveaway-enter:" + item.id).setLabel("Enter giveaway").setStyle(ButtonStyle.Success));
+      await interaction.reply({ embeds: [embed], components: [row] });
+      await sendBotActionLog(guild, "GIVEAWAY_CREATED", actorId, "Giveaway created: " + prize + " · Ends " + endsAt.toISOString()).catch(() => undefined);
+      return;
+    }
+    if (interaction.commandName === "leaderboard") {
+      const leaders = await prisma.xpProfile.findMany({ where: { guildId: guild.id }, orderBy: [{ xp: "desc" }, { updatedAt: "asc" }], take: 10 });
+      const lines = await Promise.all(leaders.map(async (entry, index) => { const user = await client.users.fetch(entry.userId).catch(() => null); return (index + 1) + ". " + (user?.username ?? entry.userId) + " — Level " + entry.level + " · " + entry.xp + " XP"; }));
+      await interaction.reply({ content: "**🏆 Server XP Leaderboard**\\n" + (lines.join("\\n") || "No XP earned yet. Chat to start climbing!"), ephemeral: false });
+      return;
+    }
     if (interaction.commandName === "vc-access") { await handleVcAccess(interaction, client); return; }
     if (interaction.commandName === "community") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) {
@@ -585,6 +795,21 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const subcommand = interaction.options.getSubcommand();
       const current = await prisma.guildSettings.findUnique({ where: { guildId: guild.id } });
       const config = (current?.automod ?? {}) as Record<string, unknown>;
+      if (subcommand === "set-auto-role" || subcommand === "disable-auto-role") {
+        const roleId = subcommand === "set-auto-role" ? interaction.options.getRole("role", true).id : null;
+        if (roleId) {
+          const [role, botMember] = await Promise.all([guild.roles.fetch(roleId), guild.members.fetchMe()]);
+          if (!role || role.managed || !role.editable || !botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+            await interaction.reply({ content: "I cannot assign that role. Check Manage Roles and ensure the role is below my highest role.", ephemeral: true }); return;
+          }
+        }
+        const next = { ...config, autoRoleId: roleId };
+        await prisma.guildSettings.upsert({ where: { guildId: guild.id }, create: { guildId: guild.id, automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject }, update: { automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject } });
+        await sendBotActionLog(guild, roleId ? "AUTO_ROLE_CONFIGURED" : "AUTO_ROLE_DISABLED", actorId, roleId ? "Automatic join role set to <@&" + roleId + ">." : "Automatic join role disabled.").catch(() => undefined);
+        await interaction.reply({ content: roleId ? "New members will receive <@&" + roleId + "> when they join." : "Automatic join role assignment disabled.", ephemeral: true });
+        return;
+      }
+
       if (subcommand === "set-rules") {
         const rules = interaction.options.getString("rules", true).trim();
         if (!rules) {
@@ -687,7 +912,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const config = (current?.automod ?? {}) as {
         enabled?: boolean; bannedWords?: string[]; blockLinks?: boolean;
         antiSpam?: boolean; maxMessages?: number; windowSeconds?: number;
-        repeatMessage?: boolean; maxRepeats?: number;
+        repeatMessage?: boolean; maxRepeats?: number; mentionSpam?: boolean; maxMentions?: number; antiRaid?: boolean;
       };
       const words = Array.isArray(config.bannedWords)
         ? config.bannedWords.filter((word): word is string => typeof word === "string" && word.trim().length > 0)
@@ -706,6 +931,16 @@ client.on(Events.InteractionCreate, async (interaction) => {
         }).catch((error) => console.error("Automod settings audit failed", error));
         await sendBotActionLog(guild, "AUTOMOD_SETTINGS_UPDATED", actorId, "Automatic moderation configuration changed: " + subcommand + ". Blocked words: " + (next.bannedWords ?? []).length).catch((error) => console.error("Automod settings log failed", error));
       };
+
+      if (subcommand === "mention-enable" || subcommand === "mention-disable" || subcommand === "raid-enable" || subcommand === "raid-disable") {
+        const next = { ...config,
+          mentionSpam: subcommand === "mention-enable" ? true : subcommand === "mention-disable" ? false : config.mentionSpam,
+          antiRaid: subcommand === "raid-enable" ? true : subcommand === "raid-disable" ? false : config.antiRaid
+        };
+        await saveConfig(next);
+        await interaction.reply({ content: subcommand.startsWith("mention-") ? "Mention-spam protection " + (next.mentionSpam ? "enabled" : "disabled") + "." : "Join-burst raid alerts " + (next.antiRaid ? "enabled" : "disabled") + ".", ephemeral: true });
+        return;
+      }
 
       if (subcommand === "enable" || subcommand === "disable") {
         const enabled = subcommand === "enable";

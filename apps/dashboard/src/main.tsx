@@ -112,9 +112,11 @@ function App() {
     { id: "overview", label: "Overview", icon: Activity },
     { id: "moderation", label: "Moderation", icon: ShieldCheck },
     { id: "audit", label: "Audit log", icon: ScrollText },
+    { id: "community", label: "Community hub", icon: MessageSquare },
     { id: "announcements", label: "Announcements", icon: MessageSquare },
     { id: "roles", label: "Roles", icon: ShieldCheck },
     { id: "channels", label: "Channels & voice", icon: Hash },
+    { id: "voice-access", label: "Temporary VC access", icon: LockKeyhole },
     { id: "automod", label: "Auto moderation", icon: ShieldCheck },
     { id: "scheduled", label: "Scheduled posts", icon: MessageSquare },
     { id: "members", label: "Members & cleanup", icon: Users },
@@ -157,6 +159,8 @@ function App() {
         <CaseTable cases={cases.slice(0,5)}/>
       </>}
       {tab === "moderation" && <>{actionPanel}<div className="section-head"><div><h2>Moderation cases</h2><p>Persistent case history from the connected database.</p></div></div><CaseTable cases={cases}/></>}
+      {tab === "community" && <CommunityPanel/>}
+      {tab === "voice-access" && <TemporaryGuestAccess channels={channels}/>}
       {tab === "audit" && <><div className="section-head"><div><h2>Audit log</h2><p>Action metadata only. Message contents are not stored.</p></div></div><div className="table-wrap"><table><thead><tr><th>Action</th><th>Actor</th><th>Target</th><th>Time</th></tr></thead><tbody>{audit.map(event => <tr key={event.id}><td><span className="type">{event.action}</span></td><td>{event.actorId}</td><td>{event.targetId || "—"}</td><td>{new Date(event.createdAt).toLocaleString()}</td></tr>)}{!audit.length && <EmptyRow text="No audit events found or database is not connected yet."/>}</tbody></table></div></>}
       {tab === "announcements" && <section className="action-panel"><div className="section-head"><div><h2>Send a server announcement</h2><p>Post to a text channel or publish to a Discord announcement channel.</p></div></div><label>Destination channel<select className="form-input" value={postChannel} onChange={e=>setPostChannel(e.target.value)}>{channels.filter(c=>c.type===0||c.type===5).map(c=><option key={c.id} value={c.id}>#{c.name}</option>)}</select></label><label>Message<textarea className="form-input" rows={6} maxLength={2000} value={postContent} onChange={e=>setPostContent(e.target.value)} placeholder="Write your announcement…"/></label><div className="action-footer"><span>{postContent.length}/2000 characters · Mentions disabled by default.</span><button className="action-submit" disabled={busy||!postChannel||!postContent.trim()} onClick={()=>{if(window.confirm("Send this message?")) void runServerAction({action:"send-message",channelId:postChannel,content:postContent});}}>Send post</button><button className="action-submit" disabled={busy||!postChannel||!postContent.trim()||channels.find(c=>c.id===postChannel)?.type!==5} onClick={()=>{if(window.confirm("Send and publish this announcement?")) void runServerAction({action:"publish-announcement",channelId:postChannel,content:postContent});}}>Publish announcement</button></div>{serverMessage&&<div className="action-success">{serverMessage}</div>}</section>}
       {tab === "roles" && <div className="action-panel"><div className="section-head"><div><h2>Role management</h2><p>Create roles and assign or remove roles. Discord role hierarchy still applies.</p></div></div><div className="action-grid"><label>New role name<input className="form-input" value={roleName} onChange={e=>setRoleName(e.target.value)} maxLength={100}/></label><label>Role color<input className="form-input" type="color" value={roleColor} onChange={e=>setRoleColor(e.target.value)}/></label></div><button className="action-submit" disabled={busy||!roleName.trim()} onClick={()=>void runServerAction({action:"create-role",name:roleName,color:parseInt(roleColor.slice(1),16)})}>Create role</button><div className="divider"/><h2>Assign or remove a role</h2><div className="action-grid"><label>Member ID<input className="form-input" value={memberId} onChange={e=>setMemberId(e.target.value)} placeholder="Discord user ID"/></label><label>Role<select className="form-input" value={roleId} onChange={e=>setRoleId(e.target.value)}><option value="">Choose role</option>{roles.filter(r=>r.id!==guild?.id).map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label></div><div className="action-footer"><button className="action-submit" disabled={busy||!/^\d{17,20}$/.test(memberId)||!roleId} onClick={()=>void runServerAction({action:"assign-role",userId:memberId,roleId})}>Assign role</button><button className="action-submit" disabled={busy||!/^\d{17,20}$/.test(memberId)||!roleId} onClick={()=>{if(window.confirm("Remove this role from this member?")) void runServerAction({action:"remove-role",userId:memberId,roleId});}}>Remove role</button></div><h2>Existing roles</h2><div className="table-wrap"><table><thead><tr><th>Role</th><th>Position</th><th>Role ID</th></tr></thead><tbody>{roles.map(r=><tr key={r.id}><td>{r.name}</td><td>{r.position}</td><td>{r.id}</td></tr>)}</tbody></table></div>{serverMessage&&<div className="action-success">{serverMessage}</div>}</div>}
@@ -172,7 +176,7 @@ function App() {
 }
 
 function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string;name:string;type:number}>; roles: Array<{id:string;name:string;color:number;position:number}>; mode: "automod" | "scheduled" }) {
-  const [automod, setAutomod] = useState({ enabled:false, bannedWords:[] as string[], blockLinks:false, antiSpam:false, repeatMessage:false, maxRepeats:3, maxMessages:5, windowSeconds:5, welcomeEnabled:false, welcomeRules:"" });
+  const [automod, setAutomod] = useState({ enabled:false, bannedWords:[] as string[], blockLinks:false, antiSpam:false, repeatMessage:false, mentionSpam:false, antiRaid:false, maxRepeats:3, maxMessages:5, windowSeconds:5, welcomeEnabled:false, welcomeRules:"", autoRoleId:"", communityDailyEnabled:false, communityChannelId:"", communityMorningTime:"08:00", communityEveningTime:"19:00" });
   const [words, setWords] = useState("");
   const [lobby, setLobby] = useState("");
   const [category, setCategory] = useState("");
@@ -187,7 +191,7 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
   async function load() {
     const data = await api<any>("/api/server/tools");
     const a = data.settings?.automod ?? {};
-    setAutomod({ enabled:a.enabled===true, bannedWords:Array.isArray(a.bannedWords)?a.bannedWords:[], blockLinks:a.blockLinks===true, antiSpam:a.antiSpam===true, repeatMessage:a.repeatMessage===true, maxRepeats:Number(a.maxRepeats)||3, maxMessages:Number(a.maxMessages)||5, windowSeconds:Number(a.windowSeconds)||5, welcomeEnabled:a.welcomeEnabled===true, welcomeRules:typeof a.welcomeRules==="string"?a.welcomeRules:"" });
+    setAutomod({ enabled:a.enabled===true, bannedWords:Array.isArray(a.bannedWords)?a.bannedWords:[], blockLinks:a.blockLinks===true, antiSpam:a.antiSpam===true, repeatMessage:a.repeatMessage===true, mentionSpam:a.mentionSpam===true, antiRaid:a.antiRaid===true, maxRepeats:Number(a.maxRepeats)||3, maxMessages:Number(a.maxMessages)||5, windowSeconds:Number(a.windowSeconds)||5, welcomeEnabled:a.welcomeEnabled===true, welcomeRules:typeof a.welcomeRules==="string"?a.welcomeRules:"", autoRoleId:typeof a.autoRoleId==="string"?a.autoRoleId:"", communityDailyEnabled:a.communityDailyEnabled===true, communityChannelId:typeof a.communityChannelId==="string"?a.communityChannelId:"", communityMorningTime:typeof a.communityMorningTime==="string"?a.communityMorningTime:"08:00", communityEveningTime:typeof a.communityEveningTime==="string"?a.communityEveningTime:"19:00" });
     setWords((a.bannedWords ?? []).join("\n"));
     setLobby(data.settings?.tempVoiceLobbyId ?? "");
     setCategory(data.settings?.tempVoiceCategoryId ?? "");
@@ -197,6 +201,7 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
   }
   useEffect(()=>{ void load().catch(e=>setMessage(e.message)); },[]);
   async function saveSettings() {
+    if(automod.communityDailyEnabled && (!automod.communityChannelId || automod.communityMorningTime===automod.communityEveningTime)) { setMessage("Choose a community channel and two different greeting times."); return; }
     setBusy(true); setMessage("");
     try { await api("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-settings",automod:{...automod,bannedWords:words.split("\n").map(x=>x.trim()).filter(Boolean)},tempVoiceLobbyId:lobby||null,tempVoiceCategoryId:category||null,selfRoleIds})}); setMessage("Settings saved. The bot will apply them on the next event."); }
     catch(e){setMessage(e instanceof Error?e.message:"Could not save settings.");} finally{setBusy(false);}
@@ -218,6 +223,8 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
       <label className="toggle-row"><input type="checkbox" checked={automod.blockLinks} onChange={e=>setAutomod({...automod,blockLinks:e.target.checked})}/> Delete links (http/https and discord.gg)</label>
       <label className="toggle-row"><input type="checkbox" checked={automod.antiSpam} onChange={e=>setAutomod({...automod,antiSpam:e.target.checked})}/> Detect message bursts</label>
       <label className="toggle-row"><input type="checkbox" checked={automod.repeatMessage} onChange={e=>setAutomod({...automod,repeatMessage:e.target.checked})}/> Delete repeated messages</label>
+      <label className="toggle-row"><input type="checkbox" checked={automod.mentionSpam} onChange={e=>setAutomod({...automod,mentionSpam:e.target.checked})}/> Delete mention spam</label>
+      <label className="toggle-row"><input type="checkbox" checked={automod.antiRaid} onChange={e=>setAutomod({...automod,antiRaid:e.target.checked})}/> Alert on join-burst raids (no auto-ban)</label>
       <label>Repeated copies<input className="form-input" type="number" min="2" max="5" value={automod.maxRepeats} onChange={e=>setAutomod({...automod,maxRepeats:Number(e.target.value)})}/></label>
       <label>Maximum messages<input className="form-input" type="number" min="2" max="15" value={automod.maxMessages} onChange={e=>setAutomod({...automod,maxMessages:Number(e.target.value)})}/></label>
       <label>Time window (seconds)<input className="form-input" type="number" min="2" max="30" value={automod.windowSeconds} onChange={e=>setAutomod({...automod,windowSeconds:Number(e.target.value)})}/></label>
@@ -227,7 +234,17 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
     <p className="muted-text">Automatically send these server rules to every new member by direct message when they join.</p>
     <label className="toggle-row"><input type="checkbox" checked={automod.welcomeEnabled} onChange={e=>setAutomod({...automod,welcomeEnabled:e.target.checked})}/> Enable welcome rules DM for new members</label>
     <label>Welcome rules<textarea className="form-input" rows={7} maxLength={1800} value={automod.welcomeRules} onChange={e=>setAutomod({...automod,welcomeRules:e.target.value})} placeholder={"1. Be respectful to everyone.\\n2. No spam or advertising.\\n3. Follow moderator instructions."}/></label>
+    <label>Automatic join role<select className="form-input" value={automod.autoRoleId} onChange={e=>setAutomod({...automod,autoRoleId:e.target.value})}><option value="">No automatic role</option>{roles.filter(r=>r.position>0).map(role=><option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
     <p className="warning">Discord must have Server Members Intent enabled in the Developer Portal, and Render must have ENABLE_GUILD_MEMBERS_INTENT=true. Members who block server DMs may not receive the message.</p>
+    <div className="divider"/>
+    <h2>Daily community messages</h2>
+    <p className="muted-text">Schedule automatic morning and evening greetings in a channel. Birthday wishes are posted there when a member has saved a birthday using /birthday set.</p>
+    <label className="toggle-row"><input type="checkbox" checked={automod.communityDailyEnabled} onChange={e=>setAutomod({...automod,communityDailyEnabled:e.target.checked})}/> Enable daily greetings and birthday wishes</label>
+    <div className="action-grid">
+      <label>Community message channel<select className="form-input" value={automod.communityChannelId} onChange={e=>setAutomod({...automod,communityChannelId:e.target.value})}><option value="">Choose channel</option>{channels.filter(ch=>ch.type===0||ch.type===5).map(ch=><option key={ch.id} value={ch.id}>#{ch.name}</option>)}</select></label>
+      <label>Morning time (IST)<input className="form-input" type="time" value={automod.communityMorningTime} onChange={e=>setAutomod({...automod,communityMorningTime:e.target.value})}/></label>
+      <label>Evening time (IST)<input className="form-input" type="time" value={automod.communityEveningTime} onChange={e=>setAutomod({...automod,communityEveningTime:e.target.value})}/></label>
+    </div>
     <div className="divider"/>
     <h2>Self-service roles</h2><p className="muted-text">Choose roles members may add or remove with /self-role, or publish them as interactive buttons using /role-panel. Only non-managed roles are listed.</p>
     <div className="role-checks">{roles.filter(r=>r.position>0).map(role=><label key={role.id} className="toggle-row"><input type="checkbox" checked={selfRoleIds.includes(role.id)} onChange={e=>setSelfRoleIds(current=>e.target.checked?[...current,role.id]:current.filter(id=>id!==role.id))}/>{role.name}</label>)}</div>
@@ -256,6 +273,73 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
     <p className="warning">Render Free can sleep while idle. Scheduled delivery cannot be guaranteed unless the bot worker is awake at send time.</p>
   </section>;
 }
+
+
+function TemporaryGuestAccess({channels}:{channels:Array<{id:string;name:string;type:number}>}) {
+  const [channelId,setChannelId] = useState("");
+  const [memberId,setMemberId] = useState("");
+  const [minutes,setMinutes] = useState("15");
+  const [busy,setBusy] = useState(false);
+  const [message,setMessage] = useState("");
+  async function grant() {
+    if(!window.confirm(`Grant this member access to the selected private voice channel for ${minutes} minutes?`)) return;
+    setBusy(true);setMessage("");
+    try {
+      const result=await api<{expiresAt:number}>("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"grant-vc-access",channelId,memberId,minutes:Number(minutes)})});
+      setMessage("Temporary access granted. It expires at "+new Date(result.expiresAt).toLocaleString()+".");
+      setMemberId("");
+    } catch(e) { setMessage(e instanceof Error?e.message:"Could not grant temporary voice access."); }
+    finally { setBusy(false); }
+  }
+  return <section className="action-panel">
+    <div className="section-head"><div><h2>Temporary private voice access</h2><p>Grant a guest temporary access to a private voice channel without manually editing permissions later.</p></div></div>
+    <div className="action-grid">
+      <label>Private voice channel<select className="form-input" value={channelId} onChange={e=>setChannelId(e.target.value)}><option value="">Choose voice channel</option>{channels.filter(ch=>ch.type===2).map(ch=><option key={ch.id} value={ch.id}>{ch.name}</option>)}</select></label>
+      <label>Guest Discord user ID<input className="form-input" value={memberId} onChange={e=>setMemberId(e.target.value)} placeholder="17–20 digit Discord ID"/></label>
+      <label>Access duration<select className="form-input" value={minutes} onChange={e=>setMinutes(e.target.value)}><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="360">6 hours</option><option value="1440">24 hours</option></select></label>
+    </div>
+    <button className="action-submit" disabled={busy||!channelId||!/^\d{17,20}$/.test(memberId)||!minutes} onClick={()=>void grant()}>{busy?"Granting…":"Grant temporary access"}</button>
+    {message&&<div className="action-success">{message}</div>}
+    <p className="warning">The bot's background worker must stay online to revoke access automatically. Existing member-specific channel overwrites are deliberately rejected so existing permissions are not overwritten.</p>
+  </section>;
+}
+
+type CommunityRecord = { id:string; kind:string; status:string; title:string; content:string; creatorId:string; targetId:string|null; channelId:string|null; createdAt:string };
+function CommunityPanel() {
+  const [items,setItems] = useState<CommunityRecord[]>([]);
+  const [kind,setKind] = useState("ALL");
+  const [busy,setBusy] = useState(false);
+  const [message,setMessage] = useState("");
+  async function load() {
+    setBusy(true); setMessage("");
+    try {
+      const data = await api<{items:CommunityRecord[]}>(`/api/community${kind==="ALL"?"":"?kind="+kind}`);
+      setItems(data.items);
+    } catch(e) { setMessage(e instanceof Error?e.message:"Could not load community records."); }
+    finally { setBusy(false); }
+  }
+  useEffect(()=>{void load();},[kind]);
+  async function update(item:CommunityRecord,status:string) {
+    if(!window.confirm(`Mark this ${item.kind.toLowerCase()} as ${status.toLowerCase()}?`)) return;
+    setBusy(true); setMessage("");
+    try {
+      await api("/api/community",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:item.id,status})});
+      setMessage("Community record updated.");
+      await load();
+    } catch(e) { setMessage(e instanceof Error?e.message:"Could not update this record."); setBusy(false); }
+  }
+  return <section className="action-panel">
+    <div className="section-head"><div><h2>Community hub</h2><p>Review support tickets, suggestions, private reports and polls submitted through Noise Bot.</p></div><button className="action-submit" disabled={busy} onClick={()=>void load()}>Refresh</button></div>
+    <div className="action-grid"><label>Record type<select className="form-input" value={kind} onChange={e=>setKind(e.target.value)}><option value="ALL">All records</option><option value="TICKET">Support tickets</option><option value="SUGGESTION">Suggestions</option><option value="REPORT">Member reports</option><option value="POLL">Polls</option><option value="APPEAL">Appeals</option><option value="GIVEAWAY">Giveaways</option><option value="MOD_NOTE">Moderator notes</option></select></label></div>
+    {message&&<div className="action-success">{message}</div>}
+    <div className="table-wrap"><table><thead><tr><th>Type</th><th>Subject</th><th>Submitted by</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody>
+      {items.map(item=><tr key={item.id}><td><span className="type">{item.kind}</span></td><td><b>{item.title}</b><div className="muted-text reason">{item.content}</div>{item.channelId&&<small>Channel: {item.channelId}</small>}{item.targetId&&<small>Target: {item.targetId}</small>}</td><td>{item.creatorId}</td><td>{item.status}</td><td>{new Date(item.createdAt).toLocaleString()}</td><td><div className="action-footer">{item.status==="OPEN"&&<><button className="text-button" disabled={busy} onClick={()=>void update(item,item.kind==="TICKET"||item.kind==="POLL"?"CLOSED":"REVIEWED")}>{item.kind==="TICKET"||item.kind==="POLL"?"Close":"Mark reviewed"}</button><button className="text-button" disabled={busy} onClick={()=>void update(item,"RESOLVED")}>Resolve</button></>}</div></td></tr>)}
+      {!items.length&&<EmptyRow text={busy?"Loading community records…":"No community records found."}/>}
+    </tbody></table></div>
+    <p className="warning">Reports are visible only to users authorized for this server dashboard. Ticket closure locks the ticket creator out of sending further messages. Poll results are stored in PostgreSQL; the live poll message currently records votes but does not display a running tally.</p>
+  </section>;
+}
+
 type DirectoryMember = {
   id:string; username:string; displayName:string; globalName:string|null; avatar:string;
   bot:boolean; roles:string[]; joinedAt:string|null; communicationDisabledUntil:string|null;

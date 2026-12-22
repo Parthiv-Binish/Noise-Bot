@@ -20,6 +20,16 @@ Discord server management bot with moderation commands, PostgreSQL case history,
 - Auto-moderation rules, temporary voice configuration, scheduled posts.
 - Member search, bulk timeout/kick/ban, message edit/delete tools, and user-message cleanup by date and channel.
 - Persistent automation settings and scheduled-message queue in PostgreSQL.
+- Private support tickets with channel-level access controls, creator/moderator close controls and persistent status.
+- Private member reports, community suggestions and interactive button polls stored in PostgreSQL.
+- Message-based XP, level-up announcements and `/leaderboard`.
+- `/mod-note` stores staff-only member notes in the Community Hub.
+- Configurable automatic join roles, managed through Discord or the web dashboard.
+- Timed giveaways with button entry, persistent entries and automatic random winner announcement.
+- Web Community Hub for reviewing tickets, reports, suggestions, appeals, polls and giveaways.
+- Web controls for daily greetings/birthday announcements and temporary private voice guest access with automatic expiry.
+- `/appeal` submissions tied to a member's own moderation case.
+- Mention-spam deletion and configurable join-burst raid alerts; join/leave and message edit/delete metadata logs.
 
 **Important Discord setup:** Auto-moderation requires the **Message Content Intent** to be enabled in Discord Developer Portal (Bot → Privileged Gateway Intents). The bot also needs View Channel, Read Message History, Manage Messages, Manage Channels and Move Members permissions for the relevant features. After enabling the intent, set `ENABLE_MESSAGE_CONTENT_INTENT=true` in Render and redeploy/restart the worker. Without that environment variable, the bot stays online but cannot inspect message text.
 
