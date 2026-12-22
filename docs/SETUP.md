@@ -23,7 +23,7 @@ Set these server-side variables. Never use a `VITE_` prefix for secrets.
 
 ## Install and run the bot
 
-Requires Node.js 20+ and PostgreSQL.
+Requires Node.js 26+ and PostgreSQL.
 
 ```bash
 cp .env.example .env
