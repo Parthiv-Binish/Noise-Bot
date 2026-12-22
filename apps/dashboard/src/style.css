@@ -11,3 +11,5 @@
 .action-submit:disabled{opacity:.45;cursor:not-allowed}
 .action-success{margin-top:14px;border:1px solid #315e43;background:#17271e;color:#9cddb1;border-radius:9px;padding:12px;font-size:12px}
 @media(max-width:700px){.action-grid{grid-template-columns:1fr}.action-reason{grid-column:auto}.action-footer{align-items:stretch;flex-direction:column}.action-submit{width:100%}}
+
+.word-cloud{display:flex;flex-wrap:wrap;gap:8px;padding:16px;border:1px solid #303036;border-radius:12px;background:#18181b;max-height:360px;overflow:auto}.word-cloud span{border:1px solid #3a3033;background:#241d20;color:#e6b8bd;border-radius:7px;padding:6px 9px;font-size:11px;overflow-wrap:anywhere}.word-search{width:min(240px,45vw);font-size:11px}.remove-word{display:inline-flex;align-items:center;gap:6px;border:1px solid #654044;background:#2a1c1e;color:#ffaaaa;border-radius:7px;padding:7px 9px;font-size:10px;cursor:pointer}.remove-word:disabled{opacity:.5;cursor:not-allowed}.action-submit{display:inline-flex;align-items:center;gap:6px}@media(max-width:600px){.word-search{width:100%}.section-head:has(.word-search){align-items:stretch;flex-direction:column}}
