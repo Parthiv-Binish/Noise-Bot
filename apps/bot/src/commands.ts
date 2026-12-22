@@ -53,7 +53,10 @@ export const commandDefinitions = [
     .addSubcommand((s) => s.setName("set-rules").setDescription("Enable welcome DMs and set the rules sent to new members.")
       .addStringOption((o) => o.setName("rules").setDescription("Rules message sent by DM to every new member").setRequired(true).setMaxLength(1800)))
     .addSubcommand((s) => s.setName("disable").setDescription("Stop sending welcome rule DMs."))
-    .addSubcommand((s) => s.setName("status").setDescription("Show welcome DM configuration.")),
+    .addSubcommand((s) => s.setName("status").setDescription("Show welcome DM configuration."))
+    .addSubcommand((s) => s.setName("set-auto-role").setDescription("Automatically assign a role to new members.")
+      .addRoleOption((o) => o.setName("role").setDescription("Role to assign on join").setRequired(true)))
+    .addSubcommand((s) => s.setName("disable-auto-role").setDescription("Disable automatic join role assignment.")),
   new SlashCommandBuilder()
     .setName("announce")
     .setDescription("Send a message to a server channel.")
@@ -165,6 +168,12 @@ export const commandDefinitions = [
   new SlashCommandBuilder()
     .setName("leaderboard")
     .setDescription("Show the server XP leaderboard."),
+  new SlashCommandBuilder()
+    .setName("mod-note")
+    .setDescription("Add a private moderator note to a member's staff record.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
+    .addUserOption(o => o.setName("member").setDescription("Member the note is about").setRequired(true))
+    .addStringOption(o => o.setName("note").setDescription("Staff-only note").setRequired(true).setMaxLength(1500)),
   new SlashCommandBuilder()
     .setName("ping")
     .setDescription("Check Noise Bot response."),
