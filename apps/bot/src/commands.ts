@@ -1,4 +1,4 @@
-import { PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { ChannelType, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 
 const moderator = PermissionFlagsBits.ModerateMembers;
 const manageMessages = PermissionFlagsBits.ManageMessages;
@@ -24,7 +24,7 @@ export const commandDefinitions = [
     .setName("voice-disconnect")
     .setDescription("Disconnect one member or everyone from a selected voice channel.")
     .setDefaultMemberPermissions(PermissionFlagsBits.MoveMembers)
-    .addChannelOption((o) => o.setName("channel").setDescription("Voice or stage channel to disconnect from").addChannelTypes(2, 13).setRequired(true))
+    .addChannelOption((o) => o.setName("channel").setDescription("Voice or stage channel to disconnect from").addChannelTypes(ChannelType.GuildVoice, ChannelType.GuildStageVoice).setRequired(true))
     .addUserOption((o) => o.setName("member").setDescription("Specific member; leave empty to disconnect everyone in the channel"))
     .addStringOption((o) => o.setName("reason").setDescription("Reason for the disconnect").setMaxLength(500)),
   new SlashCommandBuilder()
