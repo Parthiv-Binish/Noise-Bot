@@ -121,7 +121,7 @@ client.on(Events.MessageCreate, async (message) => {
     );
     if (logChannel && logChannel.isTextBased() && "send" in logChannel) {
       await logChannel.send({
-        content: `🛡️ **AutoMod · Profanity removed**\\nMember: <@${message.author.id}> (${message.author.tag})\\nChannel: <#${message.channelId}>\\nMessage ID: ${message.id}\\nMatched term: ||${matchedTerm}||`
+        content: `🛡️ **AutoMod · Profanity removed**\nMember: <@${message.author.id}> (${message.author.tag})\nChannel: <#${message.channelId}>\nMessage ID: ${message.id}\nMatched term: ||${matchedTerm}||`
       }).catch(() => undefined);
     }
     await recordCase(message.guild.id, message.author.id, client.user!.id, "AUTO_MOD", "Blocked multilingual profanity", {
@@ -150,8 +150,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const custom = await prisma.badWord.findMany({ where: { guildId: guild.id }, orderBy: { word: "asc" } });
       if (subcommand === "list") {
         const sections = [
-          "**Built-in English / Malayalam / Manglish words**\\n" + builtins.join(", "),
-          "**Custom server words**\\n" + (custom.map((entry) => entry.word).join(", ") || "None added yet.")
+          "**Built-in English / Malayalam / Manglish words**\n" + builtins.join(", "),
+          "**Custom server words**\n" + (custom.map((entry) => entry.word).join(", ") || "None added yet.")
         ];
         const pages: string[] = [];
         for (const section of sections) {
@@ -168,14 +168,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
       const word = (interaction.options.getString("word") ?? "").trim().normalize("NFKC").toLocaleLowerCase();
       if (subcommand === "search") {
-        const normalized = word.replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
-        const foundBuiltin = builtins.some((entry) => entry.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ") === normalized);
+        const normalized = word.replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+        const foundBuiltin = builtins.some((entry) => entry.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ") === normalized);
         const foundCustom = custom.some((entry) => entry.word === word);
         await interaction.reply({ content: foundBuiltin || foundCustom ? `🔎 **${word}** is in the blocked-word filter.` : `🔎 **${word}** is not currently in the blocked-word filter.`, ephemeral: true });
         return;
       }
       if (subcommand === "add") {
-        if (!word || !/^[\\p{L}\\p{N} ]+$/u.test(word)) {
+        if (!word || !/^[\p{L}\p{N} ]+$/u.test(word)) {
           await interaction.reply({ content: "Use letters, numbers and spaces only.", ephemeral: true });
           return;
         }
