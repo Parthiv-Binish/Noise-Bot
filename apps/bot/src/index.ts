@@ -281,6 +281,106 @@ client.on(Events.InteractionCreate, async (interaction) => {
   const actorId = interaction.user.id;
 
   try {
+    if (interaction.commandName === "automod") {
+      if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) {
+        await interaction.reply({ content: "You need Manage Server permission to configure automatic moderation.", ephemeral: true });
+        return;
+      }
+      const subcommand = interaction.options.getSubcommand();
+      const current = await prisma.guildSettings.findUnique({ where: { guildId: guild.id } });
+      const config = (current?.automod ?? {}) as {
+        enabled?: boolean; bannedWords?: string[]; blockLinks?: boolean;
+        antiSpam?: boolean; maxMessages?: number; windowSeconds?: number;
+        repeatMessage?: boolean; maxRepeats?: number;
+      };
+      const words = Array.isArray(config.bannedWords)
+        ? config.bannedWords.filter((word): word is string => typeof word === "string" && word.trim().length > 0)
+        : [];
+      const saveConfig = async (next: typeof config) => {
+        await prisma.guildSettings.upsert({
+          where: { guildId: guild.id },
+          create: { guildId: guild.id, automod: next as Prisma.InputJsonObject },
+          update: { automod: next as Prisma.InputJsonObject }
+        });
+        await prisma.auditEvent.create({
+          data: {
+            guildId: guild.id, actorId, action: "AUTOMOD_SETTINGS_UPDATED",
+            metadata: { operation: subcommand, wordCount: (next.bannedWords ?? []).length }
+          }
+        }).catch((error) => console.error("Automod settings audit failed", error));
+      };
+
+      if (subcommand === "enable" || subcommand === "disable") {
+        const enabled = subcommand === "enable";
+        await saveConfig({ ...config, enabled, bannedWords: words });
+        await interaction.reply({
+          content: enabled
+            ? "Automatic moderation is now **enabled**. Blocked words will be deleted automatically."
+            : "Automatic moderation is now **disabled**. Messages will no longer be filtered.",
+          ephemeral: true
+        });
+        return;
+      }
+
+      if (subcommand === "add-word") {
+        const word = interaction.options.getString("word", true).trim().toLowerCase().replace(/\\s+/g, " ");
+        if (!word || word.length > 80) {
+          await interaction.reply({ content: "Enter a word or phrase between 1 and 80 characters.", ephemeral: true });
+          return;
+        }
+        if (words.includes(word)) {
+          await interaction.reply({ content: "That word or phrase is already on the blocked list.", ephemeral: true });
+          return;
+        }
+        if (words.length >= 100) {
+          await interaction.reply({ content: "The blocked list is full (100 entries). Remove an entry before adding another.", ephemeral: true });
+          return;
+        }
+        const nextWords = [...words, word];
+        await saveConfig({ ...config, bannedWords: nextWords });
+        await interaction.reply({
+          content: `Added \`${word}\` to the blocked list. Current entries: **${nextWords.length}**. Filter status: **${config.enabled ? "Enabled" : "Disabled"}**. Use \`/automod enable\` to activate it.`,
+          ephemeral: true
+        });
+        return;
+      }
+
+      if (subcommand === "remove-word") {
+        const word = interaction.options.getString("word", true).trim().toLowerCase().replace(/\\s+/g, " ");
+        const nextWords = words.filter((entry) => entry !== word);
+        if (nextWords.length === words.length) {
+          await interaction.reply({ content: "That exact word or phrase is not in the blocked list.", ephemeral: true });
+          return;
+        }
+        await saveConfig({ ...config, bannedWords: nextWords });
+        await interaction.reply({ content: `Removed \`${word}\`. Remaining entries: **${nextWords.length}**.`, ephemeral: true });
+        return;
+      }
+
+      if (subcommand === "list-words") {
+        const listing = words.length
+          ? words.map((word, index) => `${index + 1}. \`${word}\``).join("\\n")
+          : "No blocked words configured.";
+        await interaction.reply({ content: `**Blocked words (${words.length}/100)**\\n${listing}`, ephemeral: true });
+        return;
+      }
+
+      if (subcommand === "status") {
+        await interaction.reply({
+          content: [
+            "**Noise Bot AutoMod Status**",
+            `Filter: **${config.enabled ? "Enabled" : "Disabled"}**`,
+            `Blocked words: **${words.length}**`,
+            `Link filter: **${config.blockLinks ? "Enabled" : "Disabled"}**`,
+            `Anti-spam: **${config.antiSpam ? "Enabled" : "Disabled"}**`,
+            `Repeated messages: **${config.repeatMessage ? "Enabled" : "Disabled"}**`
+          ].join("\\n"),
+          ephemeral: true
+        });
+        return;
+      }
+    }
+
     if (interaction.commandName === "duty-panel") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageRoles)) {
         await interaction.reply({ content: "You need Manage Roles permission to post the moderator duty panel.", ephemeral: true });
