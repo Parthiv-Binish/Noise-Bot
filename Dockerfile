@@ -17,4 +17,5 @@ COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/apps/bot/package.json ./apps/bot/package.json
 COPY --from=build /app/apps/bot/dist ./apps/bot/dist
 COPY --from=build /app/packages/database/prisma ./packages/database/prisma
-CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy --schema packages/database/prisma/schema.prisma && node apps/bot/dist/index.js"]
+COPY --from=build /app/scripts ./scripts
+CMD ["node", "scripts/migrate-and-start.mjs"]
