@@ -39,7 +39,7 @@ function App() {
   const [error, setError] = useState("");
   const [dataWarning, setDataWarning] = useState("");
   const [targetId, setTargetId] = useState("");
-  const [actionType, setActionType] = useState<"warn" | "timeout" | "kick" | "ban">("warn");
+  const [actionType, setActionType] = useState<"warn" | "timeout" | "kick" | "ban" | "untimeout" | "unban">("warn");
   const [actionReason, setActionReason] = useState("");
   const [actionMinutes, setActionMinutes] = useState("60");
   const [actionBusy, setActionBusy] = useState(false);
@@ -122,11 +122,11 @@ function App() {
     <div className="section-head"><div><h2>Take moderation action</h2><p>Actions are permission-checked, confirmed and written to the case history.</p></div></div>
     <div className="action-grid">
       <label>Discord user ID<input className="form-input" value={targetId} onChange={e => setTargetId(e.target.value)} placeholder="Enter the member's Discord ID"/></label>
-      <label>Action<select className="form-input" value={actionType} onChange={e => setActionType(e.target.value as typeof actionType)}><option value="warn">Warn</option><option value="timeout">Timeout</option><option value="kick">Kick</option><option value="ban">Ban</option></select></label>
+      <label>Action<select className="form-input" value={actionType} onChange={e => setActionType(e.target.value as typeof actionType)}><option value="warn">Warn</option><option value="timeout">Timeout</option><option value="kick">Kick</option><option value="ban">Ban</option><option value="untimeout">Remove timeout</option><option value="unban">Unban</option></select></label>
       {actionType === "timeout" && <label>Duration (minutes)<input className="form-input" type="number" min="1" max="40320" value={actionMinutes} onChange={e => setActionMinutes(e.target.value)}/></label>}
       <label className="action-reason">Reason<textarea className="form-input" rows={3} maxLength={500} value={actionReason} onChange={e => setActionReason(e.target.value)} placeholder="Explain why this action is being taken."/></label>
     </div>
-    <div className="action-footer"><span>Permanent actions cannot be undone from this dashboard.</span><button className="action-submit" onClick={() => void submitModeration()} disabled={actionBusy || !/^\d{17,20}$/.test(targetId.trim()) || !actionReason.trim() || (actionType === "timeout" && (!Number.isInteger(Number(actionMinutes)) || Number(actionMinutes) < 1 || Number(actionMinutes) > 40320))}>{actionBusy ? "Processing…" : "Confirm action"}</button></div>
+    <div className="action-footer"><span>Undo actions are available for active timeouts and bans. Kicks and deleted messages cannot be reversed.</span><button className="action-submit" onClick={() => void submitModeration()} disabled={actionBusy || !/^\d{17,20}$/.test(targetId.trim()) || !actionReason.trim() || (actionType === "timeout" && (!Number.isInteger(Number(actionMinutes)) || Number(actionMinutes) < 1 || Number(actionMinutes) > 40320))}>{actionBusy ? "Processing…" : "Confirm action"}</button></div>
     {actionMessage && <div className={actionMessage.includes("completed") ? "action-success" : "error"}>{actionMessage}</div>}
   </section>;
   if (loading) return <main className="loading"><span className="mark">N</span><p>Connecting to Noise Bot…</p></main>;
