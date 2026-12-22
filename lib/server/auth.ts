@@ -29,7 +29,10 @@ function appendCookie(res: VercelResponse, cookie: string): void {
 function cookieMap(req: VercelRequest): Record<string, string> {
   return Object.fromEntries((req.headers.cookie ?? "").split(";").map((part) => {
     const index = part.indexOf("=");
-    return index < 0 ? ["", ""] : [part.slice(0, index).trim(), decodeURIComponent(part.slice(index + 1).trim())];
+    if (index < 0) return ["", ""];
+    const key = part.slice(0, index).trim();
+    try { return [key, decodeURIComponent(part.slice(index + 1).trim())]; }
+    catch { return [key, ""]; }
   }).filter(([key]) => key));
 }
 function secureCookie(name: string, value: string, maxAge: number): string {
