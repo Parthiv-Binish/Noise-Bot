@@ -160,13 +160,14 @@ client.on(Events.MessageCreate, async (message) => {
     const config = (settings?.automod ?? {}) as {
       enabled?: boolean; bannedWords?: string[]; blockLinks?: boolean;
       antiSpam?: boolean; maxMessages?: number; windowSeconds?: number;
-      repeatMessage?: boolean; maxRepeats?: number;
+      repeatMessage?: boolean; maxRepeats?: number; mentionSpam?: boolean; maxMentions?: number;
     };
     if (!config.enabled) return;
     const content = message.content.toLowerCase();
     const blockedTerm = findBlockedTerm(message.content, config.bannedWords ?? []);
     const banned = blockedTerm !== null;
     const link = config.blockLinks === true && /https?:\/\/|discord\.gg\//i.test(message.content);
+    const mentionSpam = config.mentionSpam === true && (message.mentions.users.size + message.mentions.roles.size) > Math.max(3, config.maxMentions ?? 5);
     const key = message.guild.id + ":" + message.author.id;
     const now = Date.now();
     const windowMs = Math.max(2, config.windowSeconds ?? 5) * 1000;
