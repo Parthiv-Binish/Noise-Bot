@@ -39,8 +39,9 @@ export const commandDefinitions = [
     .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(500)),
   new SlashCommandBuilder()
     .setName("purge-user")
-    .setDescription("Preview then delete a member's messages in this channel.")
+    .setDescription("Preview then delete a member's messages in this channel or across the server.")
     .setDefaultMemberPermissions(manageMessages)
     .addUserOption((o) => o.setName("member").setDescription("Member whose messages will be removed").setRequired(true))
-    .addIntegerOption((o) => o.setName("scan_limit").setDescription("Messages to inspect (1–1000)").setMinValue(1).setMaxValue(1000))
+    .addStringOption((o) => o.setName("scope").setDescription("Where to scan for the member's messages").addChoices({ name: "This channel", value: "channel" }, { name: "Entire server", value: "server" }))
+    .addIntegerOption((o) => o.setName("scan_limit").setDescription("Total messages to inspect (1–5000)").setMinValue(1).setMaxValue(5000))
 ].map((command) => command.toJSON());
