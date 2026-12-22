@@ -68,6 +68,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const requestedSelfRoles = Array.isArray(body.selfRoleIds) ? body.selfRoleIds.map((v: unknown) => String(v)) : [];
       const validRoleIds = new Set(access.roles.filter((r: any) => r.id !== access.guildId && !r.managed).map((r: any) => r.id));
       const selfRoleIds = [...new Set(requestedSelfRoles)].filter((id: string) => ID.test(id) && validRoleIds.has(id)).slice(0, 50);
+      if (safeAutomod.autoRoleId && !validRoleIds.has(safeAutomod.autoRoleId)) safeAutomod.autoRoleId = "";
       if ((lobby && !ID.test(lobby)) || (category && !ID.test(category))) return fail(res, 400, "Invalid voice channel or category ID.");
       await db`INSERT INTO "GuildSettings" ("guildId", "automod", "tempVoiceLobbyId", "tempVoiceCategoryId", "selfRoleIds", "updatedAt")
         VALUES (${access.guildId}, ${JSON.stringify(safeAutomod)}::jsonb, ${lobby}, ${category}, ${selfRoleIds}, NOW())
