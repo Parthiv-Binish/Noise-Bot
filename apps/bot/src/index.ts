@@ -217,9 +217,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await interaction.deferReply({ ephemeral: true });
       const matchesByChannel = new Map<TextChannel, Message[]>();
       let scanned = 0;
+      let channelsVisited = 0;
 
       for (const textChannel of accessibleChannels) {
         if (scanned >= scanLimit) break;
+        channelsVisited++;
         const channelMatches: Message[] = [];
         let before: string | undefined;
         try {
@@ -305,7 +307,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           }
         }
         await recordCase(guild.id, target.id, actorId, "PURGE_USER", "Confirmed user-message cleanup", {
-          scope, channelsScanned: accessibleChannels.length, channelsSkipped: skippedChannels,
+          scope, channelsScanned: channelsVisited, channelsSkipped: skippedChannels,
           scanned, matched: matches.length, deleted, failed, scanLimitReached
         });
         await button.editReply({
