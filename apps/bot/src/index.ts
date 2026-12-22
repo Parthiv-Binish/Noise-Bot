@@ -72,6 +72,7 @@ async function canModerateTarget(guildId: string, actorId: string, targetId: str
 
 
 const spamWindows = new Map<string, number[]>();
+const repeatedMessages = new Map<string, { value: string; count: number; timestamp: number }>();
 const temporaryVoiceChannels = new Set<string>();
 
 client.on(Events.MessageCreate, async (message) => {
@@ -81,6 +82,7 @@ client.on(Events.MessageCreate, async (message) => {
     const config = (settings?.automod ?? {}) as {
       enabled?: boolean; bannedWords?: string[]; blockLinks?: boolean;
       antiSpam?: boolean; maxMessages?: number; windowSeconds?: number;
+      repeatMessage?: boolean; maxRepeats?: number;
     };
     if (!config.enabled) return;
     const content = message.content.toLowerCase();
@@ -93,9 +95,17 @@ client.on(Events.MessageCreate, async (message) => {
     history.push(now);
     spamWindows.set(key, history);
     const spam = config.antiSpam === true && history.length > Math.max(2, config.maxMessages ?? 5);
-    if (!banned && !link && !spam) return;
+    const normalized = content.replace(/\\s+/g, " ").trim();
+    const previous = repeatedMessages.get(key);
+    const repeatCount = previous && previous.value === normalized && now - previous.timestamp < 30_000 ? previous.count + 1 : 1;
+    repeatedMessages.set(key, { value: normalized, count: repeatCount, timestamp: now });
+    if (repeatedMessages.size > 10_000) {
+      for (const [entryKey, entry] of repeatedMessages) if (now - entry.timestamp > 60_000) repeatedMessages.delete(entryKey);
+    }
+    const repeated = config.repeatMessage === true && normalized.length > 0 && repeatCount >= Math.max(2, config.maxRepeats ?? 3);
+    if (!banned && !link && !spam && !repeated) return;
     await message.delete().catch(() => undefined);
-    const reason = banned ? "Blocked word" : link ? "Blocked link" : "Anti-spam";
+    const reason = banned ? "Blocked word" : link ? "Blocked link" : repeated ? "Repeated message" : "Anti-spam";
     await recordCase(message.guild.id, message.author.id, client.user?.id ?? "0", "AUTOMOD_DELETE", reason, {
       channelId: message.channelId, rule: reason
     }).catch((error) => console.error("Automod audit failed", error));
