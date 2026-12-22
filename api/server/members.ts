@@ -16,7 +16,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const query = typeof req.query.query === "string" ? req.query.query.trim().toLowerCase() : "";
     const roleId = typeof req.query.roleId === "string" && ID.test(req.query.roleId) ? req.query.roleId : "";
     const after = typeof req.query.after === "string" && ID.test(req.query.after) ? req.query.after : "";
-    const limit = Math.min(100, Math.max(10, Number(req.query.limit) || 50));
     const config = discordConfig();
     const params = new URLSearchParams({ limit: "1000" });
     if (after) params.set("after", after);
@@ -38,7 +37,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return (!query || displayName.includes(query) || username.includes(query) || String(user.id || "").includes(query))
           && (!roleId || (member.roles ?? []).includes(roleId));
       })
-      .slice(0, limit)
       .map((member) => {
         const user = member.user ?? {};
         const avatar = user.avatar
