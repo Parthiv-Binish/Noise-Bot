@@ -341,6 +341,25 @@ async function dispatchScheduledMessages() {
   }
 }
 
+async function dispatchGiveaways() {
+  const open = await prisma.communityItem.findMany({ where: { kind: "GIVEAWAY", status: "OPEN" }, take: 50 });
+  for (const giveaway of open) {
+    const meta = giveaway.metadata as { endsAt?: string } | null;
+    if (!meta?.endsAt || new Date(meta.endsAt).getTime() > Date.now()) continue;
+    try {
+      const entries = await prisma.communityVote.findMany({ where: { itemId: giveaway.id, choice: "ENTER" }, select: { userId: true } });
+      const winner = entries.length ? entries[Math.floor(Math.random() * entries.length)].userId : null;
+      await prisma.communityItem.update({ where: { id: giveaway.id }, data: { status: "ENDED", metadata: { ...(meta as Record<string, unknown>), winnerId: winner, entryCount: entries.length } as Prisma.InputJsonObject } });
+      const channel = giveaway.channelId ? await client.channels.fetch(giveaway.channelId).catch(() => null) : null;
+      if (channel && channel.isTextBased() && "send" in channel) {
+        await channel.send({ content: winner ? "🎉 Giveaway ended! Congratulations <@" + winner + "> — you won **" + giveaway.title + "**! (" + entries.length + " entries)" : "🎁 Giveaway ended with no entries: **" + giveaway.title + "**.", allowedMentions: { users: winner ? [winner] : [] } });
+      }
+      const guild = await client.guilds.fetch(giveaway.guildId).catch(() => null);
+      if (guild) await sendBotActionLog(guild, "GIVEAWAY_ENDED", client.user?.id ?? "0", "Giveaway ended: " + giveaway.title + " · Entries " + entries.length + (winner ? " · Winner " + winner : " · No entries")).catch(() => undefined);
+    } catch (error) { console.error("Giveaway completion failed", giveaway.id, error); }
+  }
+}
+
 client.on(Events.GuildCreate, async (guild) => {
   console.log(`Noise Bot joined guild ${guild.name} (${guild.id})`);
   const application = client.application;
@@ -363,7 +382,7 @@ client.once(Events.ClientReady, async (readyClient) => {
   } catch (error) {
     console.error("Moderation database connection failed; moderation persistence is unavailable.", error);
   }
-  setInterval(() => { void expireVcAccess(client).catch((error) => console.error("VC expiry tick failed", error)); void dispatchScheduledMessages().catch((error) => console.error("Scheduler tick failed", error)); void dispatchDailyCommunityMessages().catch((error) => console.error("Community scheduler tick failed", error)); }, 30_000);
+  setInterval(() => { void expireVcAccess(client).catch((error) => console.error("VC expiry tick failed", error)); void dispatchScheduledMessages().catch((error) => console.error("Scheduler tick failed", error)); void dispatchDailyCommunityMessages().catch((error) => console.error("Community scheduler tick failed", error)); void dispatchGiveaways().catch((error) => console.error("Giveaway scheduler tick failed", error)); }, 30_000);
   try {
     const configuredGuildId = process.env.DISCORD_GUILD_ID;
     const singleGuildId = readyClient.guilds.cache.size === 1 ? readyClient.guilds.cache.first()?.id : undefined;
@@ -464,6 +483,17 @@ client.on(Events.InteractionCreate, async (interaction) => {
     } catch (error) { console.error("Ticket close failed", error); if (!interaction.replied) await interaction.reply({ content: "Could not close this ticket.", ephemeral: true }).catch(() => undefined); }
     return;
   }
+  if (interaction.isButton() && interaction.customId.startsWith("giveaway-enter:")) {
+    const itemId = interaction.customId.slice("giveaway-enter:".length);
+    try {
+      const giveaway = await prisma.communityItem.findFirst({ where: { id: itemId, guildId: guild.id, kind: "GIVEAWAY", status: "OPEN" } });
+      const meta = giveaway?.metadata as { endsAt?: string } | null;
+      if (!giveaway || !meta?.endsAt || new Date(meta.endsAt).getTime() <= Date.now()) { await interaction.reply({ content: "This giveaway has ended.", ephemeral: true }); return; }
+      await prisma.communityVote.upsert({ where: { itemId_userId: { itemId, userId: interaction.user.id } }, create: { itemId, userId: interaction.user.id, choice: "ENTER" }, update: { choice: "ENTER" } });
+      await interaction.reply({ content: "You're entered in the giveaway. Good luck!", ephemeral: true });
+    } catch (error) { console.error("Giveaway entry failed", error); if (!interaction.replied) await interaction.reply({ content: "Could not enter this giveaway.", ephemeral: true }).catch(() => undefined); }
+    return;
+  }
   if (interaction.isButton() && interaction.customId.startsWith("poll:")) {
     const [, itemId, choice] = interaction.customId.split(":");
     if (!itemId || !choice) return;
@@ -534,6 +564,31 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const row = new ActionRowBuilder<ButtonBuilder>().addComponents(options.map((option, index) => new ButtonBuilder().setCustomId("poll:" + item.id + ":" + String.fromCharCode(65 + index)).setLabel(option.slice(0, 80)).setStyle(ButtonStyle.Secondary)));
       await interaction.reply({ embeds: [embed], components: [row] });
       await sendBotActionLog(guild, "POLL_CREATED", interaction.user.id, "Poll created: " + question).catch(() => undefined);
+      return;
+    }
+    if (interaction.commandName === "appeal") {
+      const caseNumber = interaction.options.getInteger("case_number", true);
+      const reason = interaction.options.getString("reason", true).trim();
+      const moderationCase = await prisma.moderationCase.findFirst({ where: { guildId: guild.id, caseNumber } });
+      if (!moderationCase || moderationCase.targetId !== actorId) {
+        await interaction.reply({ content: "You can only appeal a moderation case recorded against your own account.", ephemeral: true }); return;
+      }
+      const existing = await prisma.communityItem.findFirst({ where: { guildId: guild.id, kind: "APPEAL", creatorId: actorId, status: "OPEN", metadata: { path: ["caseNumber"], equals: caseNumber } } });
+      if (existing) { await interaction.reply({ content: "You already have an open appeal for this case.", ephemeral: true }); return; }
+      const appeal = await prisma.communityItem.create({ data: { guildId: guild.id, kind: "APPEAL", title: "Appeal for case #" + caseNumber, content: reason, creatorId: actorId, targetId: moderationCase.targetId, metadata: { caseNumber } } });
+      await sendBotActionLog(guild, "MODERATION_APPEAL_SUBMITTED", actorId, "Appeal submitted for case #" + caseNumber + " · Record " + appeal.id, actorId).catch(() => undefined);
+      await interaction.reply({ content: "Your appeal has been submitted for moderator review.", ephemeral: true });
+      return;
+    }
+    if (interaction.commandName === "giveaway") {
+      const prize = interaction.options.getString("prize", true).trim();
+      const duration = interaction.options.getInteger("duration", true);
+      const endsAt = new Date(Date.now() + duration * 60_000);
+      const item = await prisma.communityItem.create({ data: { guildId: guild.id, kind: "GIVEAWAY", status: "OPEN", title: prize, content: prize, creatorId: actorId, channelId: interaction.channelId, metadata: { endsAt: endsAt.toISOString() } } });
+      const embed = new EmbedBuilder().setColor(0xF1C40F).setTitle("🎁 Giveaway").setDescription("**Prize:** " + prize + "\\n**Ends:** <t:" + Math.floor(endsAt.getTime()/1000) + ":R>\\nClick below to enter.").setTimestamp();
+      const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("giveaway-enter:" + item.id).setLabel("Enter giveaway").setStyle(ButtonStyle.Success));
+      await interaction.reply({ embeds: [embed], components: [row] });
+      await sendBotActionLog(guild, "GIVEAWAY_CREATED", actorId, "Giveaway created: " + prize + " · Ends " + endsAt.toISOString()).catch(() => undefined);
       return;
     }
     if (interaction.commandName === "leaderboard") {
