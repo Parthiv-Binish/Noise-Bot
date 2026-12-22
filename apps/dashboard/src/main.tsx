@@ -223,7 +223,7 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
       <label>Time window (seconds)<input className="form-input" type="number" min="2" max="30" value={automod.windowSeconds} onChange={e=>setAutomod({...automod,windowSeconds:Number(e.target.value)})}/></label>
     </div>
     <div className="divider"/>
-    <h2>Self-service roles</h2><p className="muted-text">Choose roles members may add or remove themselves with the /self-role command. Only non-managed roles are listed.</p>
+    <h2>Self-service roles</h2><p className="muted-text">Choose roles members may add or remove with /self-role, or publish them as interactive buttons using /role-panel. Only non-managed roles are listed.</p>
     <div className="role-checks">{roles.filter(r=>r.position>0).map(role=><label key={role.id} className="toggle-row"><input type="checkbox" checked={selfRoleIds.includes(role.id)} onChange={e=>setSelfRoleIds(current=>e.target.checked?[...current,role.id]:current.filter(id=>id!==role.id))}/>{role.name}</label>)}</div>
     <div className="divider"/>
     <h2>Temporary voice rooms</h2><p className="muted-text">When a member joins the lobby, Noise Bot creates a private room and moves them into it. Empty temporary rooms are deleted.</p>
