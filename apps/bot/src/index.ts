@@ -14,7 +14,7 @@ import {
 } from "discord.js";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { commandDefinitions } from "./commands.js";
-import { findProfanity } from "./profanity.js";
+import { findProfanity, getBuiltinWords } from "./profanity.js";
 
 const prisma = new PrismaClient();
 const token = process.env.DISCORD_TOKEN;
@@ -27,7 +27,7 @@ const client = new Client({
     GatewayIntentBits.MessageContent
   ]
 });
-const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;
+const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;\nconst customWordCache = new Map<string, string[]>();
 
 async function recordCase(
   guildId: string,
@@ -88,7 +88,7 @@ client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Connected guilds: ${readyClient.guilds.cache.map((guild) => `${guild.name} (${guild.id})`).join(", ") || "none"}`);
   try {
     await prisma.$connect();
-    console.log("Moderation database connected.");
+    console.log("Moderation database connected.");\n    const configuredWords = await prisma.badWord.findMany({ select: { guildId: true, word: true } });\n    for (const guild of readyClient.guilds.cache.values()) {\n      customWordCache.set(guild.id, configuredWords.filter((entry) => entry.guildId === guild.id).map((entry) => entry.word));\n    }
   } catch (error) {
     console.error("Moderation database connection failed; moderation persistence is unavailable.", error);
   }
@@ -106,7 +106,7 @@ client.once(Events.ClientReady, async (readyClient) => {
 
 client.on(Events.MessageCreate, async (message) => {
   if (!message.guild || message.author.bot || !message.content) return;
-  const matchedTerm = findProfanity(message.content);
+  const matchedTerm = findProfanity(message.content, customWordCache.get(message.guild.id) ?? []);
   if (!matchedTerm) return;
 
   try {
@@ -140,6 +140,67 @@ client.on(Events.InteractionCreate, async (interaction) => {
   const actorId = interaction.user.id;
 
   try {
+    if (interaction.commandName === "badwords") {
+      if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) {
+        await interaction.reply({ content: "You need Manage Server permission to manage the profanity filter.", ephemeral: true });
+        return;
+      }
+      const subcommand = interaction.options.getSubcommand();
+      const builtins = getBuiltinWords();
+      const custom = await prisma.badWord.findMany({ where: { guildId: guild.id }, orderBy: { word: "asc" } });
+      if (subcommand === "list") {
+        const sections = [
+          "**Built-in English / Malayalam / Manglish words**\\n" + builtins.join(", "),
+          "**Custom server words**\\n" + (custom.map((entry) => entry.word).join(", ") || "None added yet.")
+        ];
+        const pages: string[] = [];
+        for (const section of sections) {
+          let current = "";
+          for (const item of section.split(/(?<=, )/)) {
+            if ((current + item).length > 1700) { if (current) pages.push(current); current = item; }
+            else current += item;
+          }
+          if (current) pages.push(current);
+        }
+        await interaction.reply({ content: pages[0] ?? "No blocked words configured.", ephemeral: true });
+        for (const page of pages.slice(1)) await interaction.followUp({ content: page, ephemeral: true });
+        return;
+      }
+      const word = (interaction.options.getString("word") ?? "").trim().normalize("NFKC").toLocaleLowerCase();
+      if (subcommand === "search") {
+        const normalized = word.replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+        const foundBuiltin = builtins.some((entry) => entry.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ") === normalized);
+        const foundCustom = custom.some((entry) => entry.word === word);
+        await interaction.reply({ content: foundBuiltin || foundCustom ? `🔎 **${word}** is in the blocked-word filter.` : `🔎 **${word}** is not currently in the blocked-word filter.`, ephemeral: true });
+        return;
+      }
+      if (subcommand === "add") {
+        if (!word || !/^[\\p{L}\\p{N} ]+$/u.test(word)) {
+          await interaction.reply({ content: "Use letters, numbers and spaces only.", ephemeral: true });
+          return;
+        }
+        const language = interaction.options.getString("language") ?? "custom";
+        try {
+          await prisma.badWord.create({ data: { guildId: guild.id, word, language, createdBy: actorId } });
+          customWordCache.set(guild.id, [...(customWordCache.get(guild.id) ?? []), word]);
+          await interaction.reply({ content: `Added **${word}** to this server's profanity filter.`, ephemeral: true });
+        } catch {
+          await interaction.reply({ content: "That word is already in the custom filter.", ephemeral: true });
+        }
+        return;
+      }
+      if (subcommand === "remove") {
+        const removed = await prisma.badWord.deleteMany({ where: { guildId: guild.id, word } });
+        if (removed.count) {
+          customWordCache.set(guild.id, (customWordCache.get(guild.id) ?? []).filter((entry) => entry !== word));
+          await interaction.reply({ content: `Removed **${word}** from the custom filter. Built-in words cannot be removed.`, ephemeral: true });
+        } else {
+          await interaction.reply({ content: "That word is not in the custom filter. Built-in words cannot be removed.", ephemeral: true });
+        }
+        return;
+      }
+    }
+
     if (interaction.commandName === "ping") {
       await interaction.reply({ content: `Pong · ${client.ws.ping}ms`, ephemeral: true });
       return;
