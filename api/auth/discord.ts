@@ -7,9 +7,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).end();
   }
   try {
+    const canonicalHost = new URL(appUrl()).host;
+    const requestHost = req.headers.host;
+    const code = typeof req.query.code === "string" ? req.query.code : undefined;
+
+    // OAuth state cookies are host-only. Always begin login on APP_URL so
+    // the cookie is present when Discord returns to the configured callback.
+    if (!code && requestHost && requestHost !== canonicalHost) {
+      return res.redirect(302, `${appUrl()}/api/auth/discord`);
+    }
+
     const config = discordConfig();
     const callback = `${appUrl()}/api/auth/discord`;
-    const code = typeof req.query.code === "string" ? req.query.code : undefined;
     if (!code) {
       const state = newOAuthState();
       setOAuthState(res, state);
