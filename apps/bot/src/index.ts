@@ -229,6 +229,121 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
     }
 
+    if (interaction.commandName === "voice-disconnect") {
+      if (!hasPermission(interaction, PermissionFlagsBits.MoveMembers)) {
+        await interaction.reply({ content: "You need Move Members permission to disconnect users from voice channels.", ephemeral: true });
+        return;
+      }
+
+      const channel = interaction.options.getChannel("channel", true);
+      if (channel.type !== ChannelType.GuildVoice && channel.type !== ChannelType.GuildStageVoice) {
+        await interaction.reply({ content: "Select a voice or stage channel.", ephemeral: true });
+        return;
+      }
+      const reason = interaction.options.getString("reason")?.trim() || "Voice channel moderation";
+      const botMember = await guild.members.fetchMe();
+      if (!botMember.permissionsIn(channel).has(PermissionFlagsBits.MoveMembers)) {
+        await interaction.reply({ content: "I need the Move Members permission in that voice channel.", ephemeral: true });
+        return;
+      }
+
+      const targetUser = interaction.options.getUser("member");
+      if (targetUser) {
+        const target = await guild.members.fetch(targetUser.id).catch(() => null);
+        if (!target) {
+          await interaction.reply({ content: "That member is not in this server.", ephemeral: true });
+          return;
+        }
+        if (target.voice.channelId !== channel.id) {
+          await interaction.reply({ content: "That member is not connected to the selected voice channel.", ephemeral: true });
+          return;
+        }
+        const eligibility = await canModerateTarget(guild.id, actorId, target.id);
+        if (!eligibility.allowed) {
+          await interaction.reply({ content: eligibility.reason, ephemeral: true });
+          return;
+        }
+        if (!target.moderatable && target.roles.highest.comparePositionTo(botMember.roles.highest) >= 0) {
+          await interaction.reply({ content: "I cannot move this member. Check my role hierarchy and Move Members permission.", ephemeral: true });
+          return;
+        }
+        await target.voice.setChannel(null, reason);
+        const entry = await recordCase(guild.id, target.id, actorId, "VOICE_DISCONNECT", reason, {
+          channelId: channel.id, channelName: channel.name, source: "slash-command"
+        });
+        const logChannel = guild.channels.cache.find((candidate) =>
+          candidate.name === "🛠〢ᴍᴏᴅꜱ-logs" && candidate.isTextBased() && "send" in candidate
+        );
+        if (logChannel && logChannel.isTextBased() && "send" in logChannel) {
+          await logChannel.send({ content: `🔊 **Voice disconnect**\\nMember: <@${target.id}>\\nChannel: <#${channel.id}>\\nModerator: <@${actorId}>\\nReason: ${reason}\\nCase: #${entry.caseNumber}` }).catch(() => undefined);
+        }
+        await interaction.reply({ content: `Disconnected <@${target.id}> from <#${channel.id}> · Case #${entry.caseNumber}`, ephemeral: true });
+        return;
+      }
+
+      const members = [...channel.members.values()].filter((member) =>
+        member.id !== actorId &&
+        member.id !== guild.ownerId &&
+        !member.user.bot &&
+        member.roles.highest.comparePositionTo((interaction.member as any)?.roles?.highest ?? { comparePositionTo: () => -1 }) < 0
+      );
+      if (!members.length) {
+        await interaction.reply({ content: "There are no eligible members to disconnect from that channel.", ephemeral: true });
+        return;
+      }
+
+      const buttons = new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder().setCustomId("voice-disconnect-confirm").setLabel("Disconnect everyone").setStyle(ButtonStyle.Danger),
+        new ButtonBuilder().setCustomId("voice-disconnect-cancel").setLabel("Cancel").setStyle(ButtonStyle.Secondary)
+      );
+      await interaction.reply({
+        content: `**Confirm voice disconnect**\\nChannel: <#${channel.id}>\\nEligible members: **${members.length}**\\nYourself, the server owner and bots are excluded.\\nReason: ${reason}\\nThis will disconnect everyone listed above. Confirm within 30 seconds.`,
+        components: [buttons],
+        ephemeral: true
+      });
+      const reply = await interaction.fetchReply();
+      const collector = reply.createMessageComponentCollector({
+        time: 30_000,
+        max: 1,
+        filter: (button) => button.user.id === actorId
+      });
+      collector.on("collect", async (button) => {
+        if (button.customId === "voice-disconnect-cancel") {
+          await button.update({ content: "Voice disconnect cancelled. No members were moved.", components: [] });
+          return;
+        }
+        await button.update({ content: "Disconnecting members…", components: [] });
+        let disconnected = 0;
+        let failed = 0;
+        for (const member of members) {
+          if (member.voice.channelId !== channel.id) continue;
+          try {
+            await member.voice.setChannel(null, reason);
+            disconnected++;
+            await recordCase(guild.id, member.id, actorId, "VOICE_DISCONNECT", reason, {
+              channelId: channel.id, channelName: channel.name, source: "slash-command-bulk"
+            });
+          } catch (error) {
+            failed++;
+            console.error(`Could not disconnect member ${member.id} from voice channel ${channel.id}`, error);
+          }
+        }
+        const logChannel = guild.channels.cache.find((candidate) =>
+          candidate.name === "🛠〢ᴍᴏᴅꜱ-logs" && candidate.isTextBased() && "send" in candidate
+        );
+        if (logChannel && logChannel.isTextBased() && "send" in logChannel) {
+          await logChannel.send({ content: `🔊 **Bulk voice disconnect**\\nChannel: <#${channel.id}>\\nModerator: <@${actorId}>\\nDisconnected: **${disconnected}** · Failed: **${failed}**\\nReason: ${reason}` }).catch(() => undefined);
+        }
+        await button.editReply({ content: `Voice disconnect complete · Disconnected: **${disconnected}** · Failed: **${failed}** · Channel: <#${channel.id}>`, components: [] });
+      });
+      collector.on("end", async (collected) => {
+        if (!collected.size) {
+          await interaction.editReply({ content: "Confirmation expired. No members were disconnected.", components: [] }).catch(() => undefined);
+        }
+      });
+      return;
+    }
+
     if (interaction.commandName === "ping") {
       await interaction.reply({ content: `Pong · ${client.ws.ping}ms`, ephemeral: true });
       return;
