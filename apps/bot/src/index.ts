@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { createServer } from "node:http";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -282,5 +283,18 @@ async function shutdown() {
 }
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
+
+const healthServer = createServer((request, response) => {
+  if (request.url !== "/healthz") {
+    response.writeHead(404).end("Not found");
+    return;
+  }
+  const ready = client.isReady();
+  response.writeHead(ready ? 200 : 503, { "content-type": "application/json" });
+  response.end(JSON.stringify({ status: ready ? "ok" : "starting", discordConnected: ready }));
+});
+healthServer.listen(Number(process.env.PORT ?? 3000), "0.0.0.0", () => {
+  console.log(`Health endpoint listening on port ${process.env.PORT ?? 3000}`);
+});
 
 client.login(token);
