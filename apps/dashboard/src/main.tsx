@@ -275,7 +275,7 @@ function ToolsPanel({channels}:{channels:Array<{id:string;name:string;type:numbe
       <label>Before (exclusive)<input className="form-input" type="date" value={before} onChange={e=>setBefore(e.target.value)}/></label>
       <label>Maximum messages to scan<input className="form-input" type="number" min="1" max="5000" value={scanLimit} onChange={e=>setScanLimit(e.target.value)}/></label>
     </div>
-    <button className="action-submit" disabled={busy||!/^\d{17,20}$/.test(userId)||Number(scanLimit)<1||Number(scanLimit)>5000||(after&&before&&after>=before)} onClick={()=>void purge()}>{busy?"Working…":"Preview and delete matching messages"}</button>
+    <button className="action-submit" disabled={busy||!/^\d{17,20}$/.test(userId)||Number(scanLimit)<1||Number(scanLimit)>5000||Boolean(after&&before&&after>=before)} onClick={()=>void purge()}>{busy?"Working…":"Preview and delete matching messages"}</button>
     {message&&<div className="action-success">{message}</div>}
   </section>;
 }
