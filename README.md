@@ -23,6 +23,8 @@ Discord server management bot with moderation commands, PostgreSQL case history,
 - Private support tickets with channel-level access controls, creator/moderator close controls and persistent status.
 - Private member reports, community suggestions and interactive button polls stored in PostgreSQL.
 - Message-based XP, level-up announcements and `/leaderboard`.
+- `/mod-note` stores staff-only member notes in the Community Hub.
+- Configurable automatic join roles, managed through Discord or the web dashboard.
 - Timed giveaways with button entry, persistent entries and automatic random winner announcement.
 - Web Community Hub for reviewing tickets, reports, suggestions, appeals, polls and giveaways.
 - Web controls for daily greetings/birthday announcements and temporary private voice guest access with automatic expiry.
