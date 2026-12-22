@@ -116,6 +116,7 @@ function App() {
     { id: "announcements", label: "Announcements", icon: MessageSquare },
     { id: "roles", label: "Roles", icon: ShieldCheck },
     { id: "channels", label: "Channels & voice", icon: Hash },
+    { id: "voice-access", label: "Temporary VC access", icon: LockKeyhole },
     { id: "automod", label: "Auto moderation", icon: ShieldCheck },
     { id: "scheduled", label: "Scheduled posts", icon: MessageSquare },
     { id: "members", label: "Members & cleanup", icon: Users },
@@ -159,6 +160,7 @@ function App() {
       </>}
       {tab === "moderation" && <>{actionPanel}<div className="section-head"><div><h2>Moderation cases</h2><p>Persistent case history from the connected database.</p></div></div><CaseTable cases={cases}/></>}
       {tab === "community" && <CommunityPanel/>}
+      {tab === "voice-access" && <TemporaryGuestAccess channels={channels}/>}
       {tab === "audit" && <><div className="section-head"><div><h2>Audit log</h2><p>Action metadata only. Message contents are not stored.</p></div></div><div className="table-wrap"><table><thead><tr><th>Action</th><th>Actor</th><th>Target</th><th>Time</th></tr></thead><tbody>{audit.map(event => <tr key={event.id}><td><span className="type">{event.action}</span></td><td>{event.actorId}</td><td>{event.targetId || "—"}</td><td>{new Date(event.createdAt).toLocaleString()}</td></tr>)}{!audit.length && <EmptyRow text="No audit events found or database is not connected yet."/>}</tbody></table></div></>}
       {tab === "announcements" && <section className="action-panel"><div className="section-head"><div><h2>Send a server announcement</h2><p>Post to a text channel or publish to a Discord announcement channel.</p></div></div><label>Destination channel<select className="form-input" value={postChannel} onChange={e=>setPostChannel(e.target.value)}>{channels.filter(c=>c.type===0||c.type===5).map(c=><option key={c.id} value={c.id}>#{c.name}</option>)}</select></label><label>Message<textarea className="form-input" rows={6} maxLength={2000} value={postContent} onChange={e=>setPostContent(e.target.value)} placeholder="Write your announcement…"/></label><div className="action-footer"><span>{postContent.length}/2000 characters · Mentions disabled by default.</span><button className="action-submit" disabled={busy||!postChannel||!postContent.trim()} onClick={()=>{if(window.confirm("Send this message?")) void runServerAction({action:"send-message",channelId:postChannel,content:postContent});}}>Send post</button><button className="action-submit" disabled={busy||!postChannel||!postContent.trim()||channels.find(c=>c.id===postChannel)?.type!==5} onClick={()=>{if(window.confirm("Send and publish this announcement?")) void runServerAction({action:"publish-announcement",channelId:postChannel,content:postContent});}}>Publish announcement</button></div>{serverMessage&&<div className="action-success">{serverMessage}</div>}</section>}
       {tab === "roles" && <div className="action-panel"><div className="section-head"><div><h2>Role management</h2><p>Create roles and assign or remove roles. Discord role hierarchy still applies.</p></div></div><div className="action-grid"><label>New role name<input className="form-input" value={roleName} onChange={e=>setRoleName(e.target.value)} maxLength={100}/></label><label>Role color<input className="form-input" type="color" value={roleColor} onChange={e=>setRoleColor(e.target.value)}/></label></div><button className="action-submit" disabled={busy||!roleName.trim()} onClick={()=>void runServerAction({action:"create-role",name:roleName,color:parseInt(roleColor.slice(1),16)})}>Create role</button><div className="divider"/><h2>Assign or remove a role</h2><div className="action-grid"><label>Member ID<input className="form-input" value={memberId} onChange={e=>setMemberId(e.target.value)} placeholder="Discord user ID"/></label><label>Role<select className="form-input" value={roleId} onChange={e=>setRoleId(e.target.value)}><option value="">Choose role</option>{roles.filter(r=>r.id!==guild?.id).map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label></div><div className="action-footer"><button className="action-submit" disabled={busy||!/^\d{17,20}$/.test(memberId)||!roleId} onClick={()=>void runServerAction({action:"assign-role",userId:memberId,roleId})}>Assign role</button><button className="action-submit" disabled={busy||!/^\d{17,20}$/.test(memberId)||!roleId} onClick={()=>{if(window.confirm("Remove this role from this member?")) void runServerAction({action:"remove-role",userId:memberId,roleId});}}>Remove role</button></div><h2>Existing roles</h2><div className="table-wrap"><table><thead><tr><th>Role</th><th>Position</th><th>Role ID</th></tr></thead><tbody>{roles.map(r=><tr key={r.id}><td>{r.name}</td><td>{r.position}</td><td>{r.id}</td></tr>)}</tbody></table></div>{serverMessage&&<div className="action-success">{serverMessage}</div>}</div>}
@@ -267,6 +269,36 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
     <h2>Pending scheduled posts</h2>
     <div className="table-wrap"><table><thead><tr><th>Channel</th><th>Message</th><th>Scheduled time</th><th>Repeat</th><th></th></tr></thead><tbody>{schedules.map(job=><tr key={job.id}><td>{channels.find(c=>c.id===job.channelId)?.name??job.channelId}</td><td>{job.content}</td><td>{new Date(job.sendAt).toLocaleString()}</td><td>{job.repeatEveryMinutes===60?"Hourly":job.repeatEveryMinutes===1440?"Daily":job.repeatEveryMinutes===10080?"Weekly":"Once"}</td><td><button className="text-button" disabled={busy} onClick={()=>void cancel(job.id)}>Cancel</button></td></tr>)}{!schedules.length&&<EmptyRow text="No scheduled messages."/>}</tbody></table></div>
     <p className="warning">Render Free can sleep while idle. Scheduled delivery cannot be guaranteed unless the bot worker is awake at send time.</p>
+  </section>;
+}
+
+
+function TemporaryGuestAccess({channels}:{channels:Array<{id:string;name:string;type:number}>}) {
+  const [channelId,setChannelId] = useState("");
+  const [memberId,setMemberId] = useState("");
+  const [minutes,setMinutes] = useState("15");
+  const [busy,setBusy] = useState(false);
+  const [message,setMessage] = useState("");
+  async function grant() {
+    if(!window.confirm(`Grant this member access to the selected private voice channel for ${minutes} minutes?`)) return;
+    setBusy(true);setMessage("");
+    try {
+      const result=await api<{expiresAt:number}>("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"grant-vc-access",channelId,memberId,minutes:Number(minutes)})});
+      setMessage("Temporary access granted. It expires at "+new Date(result.expiresAt).toLocaleString()+".");
+      setMemberId("");
+    } catch(e) { setMessage(e instanceof Error?e.message:"Could not grant temporary voice access."); }
+    finally { setBusy(false); }
+  }
+  return <section className="action-panel">
+    <div className="section-head"><div><h2>Temporary private voice access</h2><p>Grant a guest temporary access to a private voice channel without manually editing permissions later.</p></div></div>
+    <div className="action-grid">
+      <label>Private voice channel<select className="form-input" value={channelId} onChange={e=>setChannelId(e.target.value)}><option value="">Choose voice channel</option>{channels.filter(ch=>ch.type===2).map(ch=><option key={ch.id} value={ch.id}>{ch.name}</option>)}</select></label>
+      <label>Guest Discord user ID<input className="form-input" value={memberId} onChange={e=>setMemberId(e.target.value)} placeholder="17–20 digit Discord ID"/></label>
+      <label>Access duration<select className="form-input" value={minutes} onChange={e=>setMinutes(e.target.value)}><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="360">6 hours</option><option value="1440">24 hours</option></select></label>
+    </div>
+    <button className="action-submit" disabled={busy||!channelId||!/^\d{17,20}$/.test(memberId)||!minutes} onClick={()=>void grant()}>{busy?"Granting…":"Grant temporary access"}</button>
+    {message&&<div className="action-success">{message}</div>}
+    <p className="warning">The bot's background worker must stay online to revoke access automatically. Existing member-specific channel overwrites are deliberately rejected so existing permissions are not overwritten.</p>
   </section>;
 }
 
