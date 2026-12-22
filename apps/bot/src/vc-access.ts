@@ -13,7 +13,7 @@ async function finish(guild: Guild, id: string, channelId: string, memberId: str
     const overwrite = channel.permissionOverwrites.cache.get(memberId);
     if (overwrite) {
       // Remove only our temporary Connect grant; preserve any other permissions.
-      await channel.permissionOverwrites.edit(memberId, { Connect: null }, { reason: "Temporary VC access ended" });
+      await channel.permissionOverwrites.edit(memberId, { Connect: null, ViewChannel: null }, { reason: "Temporary VC access ended" });
       const updated = channel.permissionOverwrites.cache.get(memberId);
       if (updated && updated.allow.bitfield === 0n && updated.deny.bitfield === 0n) await updated.delete("Temporary VC access ended");
     }
@@ -73,7 +73,7 @@ export async function handleVcAccess(i: ChatInputCommandInteraction, client: Cli
   const expiresAt = Date.now() + minutes * 60000;
   // Persist first so a restart can still clean up the grant.
   const lease = await db.auditEvent.create({ data: { guildId: guild.id, actorId: i.user.id, targetId: member.id, action: ACTIVE, metadata: { channelId: vc.id, expiresAt } as Prisma.InputJsonObject } });
-  try { await vc.permissionOverwrites.edit(member.id, { Connect: true }, { reason: "Temporary VC access" }); }
+  try { await vc.permissionOverwrites.edit(member.id, { Connect: true, ViewChannel: true }, { reason: "Temporary VC access" }); }
   catch (e) { await db.auditEvent.update({ where: { id: lease.id }, data: { action: DONE } }); throw e; }
   await i.editReply({ content: `Granted <@${member.id}> access to <#${vc.id}> until <t:${Math.floor(expiresAt / 1000)}:R>.`, allowedMentions: { parse: [] } });
 }
