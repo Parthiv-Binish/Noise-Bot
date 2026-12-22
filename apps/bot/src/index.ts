@@ -177,6 +177,7 @@ client.once(Events.ClientReady, async (readyClient) => {
   } catch (error) {
     console.error("Moderation database connection failed; moderation persistence is unavailable.", error);
   }
+  setInterval(() => { void dispatchScheduledMessages().catch((error) => console.error("Scheduler tick failed", error)); }, 30_000);
   try {
     const configuredGuildId = process.env.DISCORD_GUILD_ID;
     const singleGuildId = readyClient.guilds.cache.size === 1 ? readyClient.guilds.cache.first()?.id : undefined;
