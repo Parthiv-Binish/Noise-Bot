@@ -263,8 +263,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
           await interaction.reply({ content: eligibility.reason, ephemeral: true });
           return;
         }
-        if (!target.moderatable && target.roles.highest.comparePositionTo(botMember.roles.highest) >= 0) {
-          await interaction.reply({ content: "I cannot move this member. Check my role hierarchy and Move Members permission.", ephemeral: true });
+        if (target.roles.highest.comparePositionTo(botMember.roles.highest) >= 0) {
+          await interaction.reply({ content: "I cannot move this member because their highest role is not below my highest role.", ephemeral: true });
           return;
         }
         await target.voice.setChannel(null, reason);
@@ -281,11 +281,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
         return;
       }
 
+      const actorMember = await guild.members.fetch(actorId);
       const members = [...channel.members.values()].filter((member) =>
         member.id !== actorId &&
         member.id !== guild.ownerId &&
         !member.user.bot &&
-        member.roles.highest.comparePositionTo((interaction.member as any)?.roles?.highest ?? { comparePositionTo: () => -1 }) < 0
+        member.roles.highest.comparePositionTo(actorMember.roles.highest) < 0 &&
+        member.roles.highest.comparePositionTo(botMember.roles.highest) < 0
       );
       if (!members.length) {
         await interaction.reply({ content: "There are no eligible members to disconnect from that channel.", ephemeral: true });
