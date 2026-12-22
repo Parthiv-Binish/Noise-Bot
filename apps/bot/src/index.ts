@@ -157,8 +157,15 @@ async function dispatchScheduledMessages() {
     try {
       const channel = await client.channels.fetch(job.channelId);
       if (!channel || !channel.isTextBased() || !("send" in channel)) throw new Error("Scheduled destination is unavailable.");
-      await channel.send({ content: job.content, allowedMentions: { parse: [] } });
-      await prisma.scheduledMessage.update({ where: { id: job.id }, data: { sentAt: new Date() } });
+      const sentMessage = await channel.send({ content: job.content, allowedMentions: { parse: [] } });
+      if ("type" in channel && channel.type === ChannelType.GuildAnnouncement) {
+        await sentMessage.crosspost().catch((error) => console.error("Announcement crosspost failed", job.id, error));
+      }
+      if (job.repeatEveryMinutes) {
+        await prisma.scheduledMessage.update({ where: { id: job.id }, data: { sendAt: new Date(Date.now() + job.repeatEveryMinutes * 60_000) } });
+      } else {
+        await prisma.scheduledMessage.update({ where: { id: job.id }, data: { sentAt: new Date() } });
+      }
     } catch (error) {
       console.error("Scheduled message delivery failed", job.id, error);
     }
