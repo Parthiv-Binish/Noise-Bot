@@ -33,7 +33,8 @@ function cookieMap(req: VercelRequest): Record<string, string> {
   }).filter(([key]) => key));
 }
 function secureCookie(name: string, value: string, maxAge: number): string {
-  const secure = appUrl().startsWith("https://") ? "; Secure" : "";\n  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly${secure}; SameSite=Lax; Max-Age=${maxAge}`;
+  const secure = appUrl().startsWith("https://") ? "; Secure" : "";
+  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly${secure}; SameSite=Lax; Max-Age=${maxAge}`;
 }
 function clearCookie(name: string): string {
   return secureCookie(name, "", 0);
@@ -119,7 +120,8 @@ export async function requireDashboardAccess(req: VercelRequest, res: VercelResp
 }
 export function handleMethod(req: VercelRequest, res: VercelResponse, method: string): boolean {
   if (req.method !== method) {
-    res.setHeader("Cache-Control", "no-store");\n    res.setHeader("Allow", method);
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Allow", method);
     res.status(405).json({ error: "Method not allowed." });
     return false;
   }
