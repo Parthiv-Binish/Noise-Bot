@@ -27,6 +27,37 @@ async function discord(path: string, token: string, method = "GET", body?: unkno
     ...(body ? { body: JSON.stringify(body) } : {})
   });
 }
+
+async function logToModChannel(guildId: string, actorId: string, action: string, details: string, targetId?: string) {
+  try {
+    const config = discordConfig();
+    const response = await discord(`/guilds/${guildId}/channels`, config.botToken);
+    if (!response.ok) throw new Error("Could not fetch server channels for action logging.");
+    const channels = await response.json() as any[];
+    const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[\\uFE0E\\uFE0F]/g, "").replace(/[^a-z0-9]+/g, "");
+    const expected = normalize("🛠〢ᴍᴏᴅꜱ-logs");
+    const channel = channels.find((item) => (item.type === 0 || item.type === 5) && (
+      normalize(String(item.name ?? "")) === expected ||
+      (normalize(String(item.name ?? "")).includes("mods") && normalize(String(item.name ?? "")).includes("logs")) ||
+      (normalize(String(item.name ?? "")).includes("mod") && normalize(String(item.name ?? "")).includes("logs"))
+    ));
+    if (!channel) throw new Error("Moderation log channel was not found.");
+    const embed = {
+      color: 0x5865F2,
+      title: "Noise Bot · " + action.replaceAll("_", " "),
+      description: details.slice(0, 4000),
+      fields: [
+        { name: "Performed by", value: "<@!" + actorId + ">", inline: true },
+        ...(targetId ? [{ name: "Target", value: "<@!" + targetId + ">", inline: true }] : [])
+      ],
+      timestamp: new Date().toISOString()
+    };
+    const sent = await discord(`/channels/${channel.id}/messages`, config.botToken, "POST", { embeds: [embed], allowed_mentions: { parse: [] } });
+    if (!sent.ok) throw new Error("Discord rejected the moderation log message.");
+  } catch (error) {
+    console.error("Dashboard action log delivery failed", action, error);
+  }
+}
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "GET" && req.method !== "POST") return res.status(405).json({ error: "Method not allowed." });
   if (req.method === "POST" && !sameOrigin(req)) return fail(res, 403, "Cross-origin request blocked.");
@@ -65,6 +96,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       await db`INSERT INTO "GuildSettings" ("guildId", "automod", "tempVoiceLobbyId", "tempVoiceCategoryId", "selfRoleIds", "updatedAt")
         VALUES (${access.guildId}, ${JSON.stringify(safeAutomod)}::jsonb, ${lobby}, ${category}, ${selfRoleIds}, NOW())
         ON CONFLICT ("guildId") DO UPDATE SET "automod" = EXCLUDED."automod", "tempVoiceLobbyId" = EXCLUDED."tempVoiceLobbyId", "tempVoiceCategoryId" = EXCLUDED."tempVoiceCategoryId", "selfRoleIds" = EXCLUDED."selfRoleIds", "updatedAt" = NOW()`;
+      await logToModChannel(access.guildId, access.session.userId, "DASHBOARD_SETTINGS_UPDATED", "Updated AutoMod, temporary voice and self-role settings. AutoMod: " + (safeAutomod.enabled ? "enabled" : "disabled") + "; links: " + (safeAutomod.blockLinks ? "blocked" : "allowed") + "; anti-spam: " + (safeAutomod.antiSpam ? "enabled" : "disabled") + "; repeat filter: " + (safeAutomod.repeatMessage ? "enabled" : "disabled") + ".");
       return res.status(200).json({ success: true });
     }
     if (body.action === "schedule") {
@@ -80,6 +112,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const channelInfo = await ch.json() as any;
       if (channelInfo.guild_id !== access.guildId || ![0, 5].includes(channelInfo.type)) return fail(res, 400, "Choose a text or announcement channel in this server.");
       await db`INSERT INTO "ScheduledMessage" ("id", "guildId", "channelId", content, "sendAt", "repeatEveryMinutes", "createdBy") VALUES (${crypto.randomUUID()}, ${access.guildId}, ${channelId}, ${content}, ${sendAt.toISOString()}, ${repeatEveryMinutes}, ${access.session.userId})`;
+      await logToModChannel(access.guildId, access.session.userId, "DASHBOARD_SCHEDULE_CREATED", "Scheduled a post in <#" + channelId + "> for " + sendAt.toISOString() + ". Repeat interval: " + (repeatEveryMinutes ?? "none") + " minutes.");
       return res.status(200).json({ success: true });
     }
     if (body.action === "cancel-schedule") {
@@ -87,6 +120,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const id = String(body.id ?? "");
       if (!id) return fail(res, 400, "Schedule ID is required.");
       await db`DELETE FROM "ScheduledMessage" WHERE id = ${id} AND "guildId" = ${access.guildId} AND "sentAt" IS NULL`;
+      await logToModChannel(access.guildId, access.session.userId, "DASHBOARD_SCHEDULE_CANCELLED", "Cancelled scheduled post ID " + id + ".");
       return res.status(200).json({ success: true });
     }
     if (body.action === "search-members") {
@@ -134,6 +168,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         } catch { skipped++; }
       }
       await db`INSERT INTO "AuditEvent" ("id", "guildId", "actorId", action, "targetId", metadata) VALUES (${crypto.randomUUID()}, ${access.guildId}, ${access.session.userId}, 'DASHBOARD_PURGE_USER', ${userId}, ${JSON.stringify({ scanned, matched, deleted, failed, skipped, scanLimit })}::jsonb)`;
+      await logToModChannel(access.guildId, access.session.userId, "DASHBOARD_PURGE_USER", "Dashboard cleanup for <@" + userId + ">: scanned " + scanned + ", matched " + matched + ", deleted " + deleted + ", failed " + failed + ", skipped channels " + skipped + ".", userId);
       return res.status(200).json({ scanned, matched, deleted, failed, skipped, scanLimitReached: scanned >= scanLimit });
     }
 
@@ -161,6 +196,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (!deleted.ok) return fail(res, deleted.status === 403 ? 403 : 502, "Discord rejected the message deletion.");
       }
       await db`INSERT INTO "AuditEvent" ("id", "guildId", "actorId", action, "targetId", metadata) VALUES (${crypto.randomUUID()}, ${access.guildId}, ${access.session.userId}, ${action === "delete" ? "DASHBOARD_DELETE_MESSAGE" : "DASHBOARD_EDIT_MESSAGE"}, ${messageInfo.author?.id ?? null}, ${JSON.stringify({ channelId, messageId })}::jsonb)`;
+      await logToModChannel(access.guildId, access.session.userId, action === "delete" ? "DASHBOARD_MESSAGE_DELETED" : "DASHBOARD_MESSAGE_EDITED", (action === "delete" ? "Deleted" : "Edited") + " message " + messageId + " in <#" + channelId + ">.", messageInfo.author?.id);
       return res.status(200).json({ success: true, operation: action });
     }
     if (body.action === "bulk-moderate") {
@@ -197,6 +233,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           outcomes.push({ userId, status:"success" });
         } catch { outcomes.push({ userId, status:"failed", reason:"Request failed" }); }
       }
+      const succeeded = outcomes.filter((item) => item.status === "success");
+      if (succeeded.length) await logToModChannel(access.guildId, access.session.userId, "DASHBOARD_BULK_" + action.toUpperCase(), "Bulk " + action + " action completed. Successful: " + succeeded.length + "/" + outcomes.length + ". Reason: " + reason, succeeded.length === 1 ? succeeded[0]!.userId : undefined);
       return res.status(200).json({ success:true, outcomes });
     }
     return fail(res, 400, "Unsupported server tools action.");
