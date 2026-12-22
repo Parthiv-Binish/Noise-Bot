@@ -9,10 +9,10 @@ const PERMISSIONS = {
   ADMINISTRATOR: 1n << 3n
 };
 
-function permissionsFor(member: any, roles: any[]): bigint {
+function permissionsFor(member: any, roles: any[], guildId: string): bigint {
   const ids = new Set<string>(member.roles ?? []);
   return roles
-    .filter((role) => role.id === member.guild_id || ids.has(role.id))
+    .filter((role) => role.id === guildId || ids.has(role.id))
     .reduce((value, role) => value | BigInt(role.permissions), 0n);
 }
 
@@ -57,7 +57,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const config = discordConfig();
     const actorIsOwner = access.guild.owner_id === access.session.userId;
-    const actorPermissions = permissionsFor(access.member, access.roles);
+    const actorPermissions = permissionsFor(access.member, access.roles, access.guildId);
     const administrator = actorIsOwner || (actorPermissions & PERMISSIONS.ADMINISTRATOR) !== 0n;
     const requiredPermission = action === "kick"
       ? PERMISSIONS.KICK_MEMBERS
