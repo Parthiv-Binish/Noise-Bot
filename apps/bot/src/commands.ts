@@ -46,6 +46,36 @@ export const commandDefinitions = [
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
     .addStringOption((o) => o.setName("name").setDescription("Role name").setRequired(true).setMaxLength(100)),
   new SlashCommandBuilder()
+    .setName("tempvoice")
+    .setDescription("Configure temporary voice rooms.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+    .addSubcommand((s) => s.setName("configure").setDescription("Set the voice lobby that creates temporary rooms.")
+      .addChannelOption((o) => o.setName("lobby").setDescription("Voice channel members join to create a room").addChannelTypes(ChannelType.GuildVoice).setRequired(true))
+      .addChannelOption((o) => o.setName("category").setDescription("Category for created rooms").addChannelTypes(ChannelType.GuildCategory)))
+    .addSubcommand((s) => s.setName("disable").setDescription("Disable temporary voice room creation."))
+    .addSubcommand((s) => s.setName("status").setDescription("Show temporary voice configuration.")),
+  new SlashCommandBuilder()
+    .setName("role")
+    .setDescription("Assign or remove an existing server role.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addSubcommand((s) => s.setName("add").setDescription("Assign a role to a member.")
+      .addUserOption((o) => o.setName("member").setDescription("Member").setRequired(true))
+      .addRoleOption((o) => o.setName("role").setDescription("Role to assign").setRequired(true)))
+    .addSubcommand((s) => s.setName("remove").setDescription("Remove a role from a member.")
+      .addUserOption((o) => o.setName("member").setDescription("Member").setRequired(true))
+      .addRoleOption((o) => o.setName("role").setDescription("Role to remove").setRequired(true))),
+  new SlashCommandBuilder()
+    .setName("schedule-post")
+    .setDescription("Schedule a message or announcement.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((o) => o.setName("channel").setDescription("Destination text or announcement channel").addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true))
+    .addStringOption((o) => o.setName("message").setDescription("Message content").setRequired(true).setMaxLength(2000))
+    .addStringOption((o) => o.setName("send_at").setDescription("ISO date/time, for example 2027-01-01T12:00:00+05:30").setRequired(true).setMaxLength(40))
+    .addStringOption((o) => o.setName("repeat").setDescription("Repeat schedule").addChoices(
+      { name: "Never", value: "none" }, { name: "Hourly", value: "hourly" },
+      { name: "Daily", value: "daily" }, { name: "Weekly", value: "weekly" }
+    )),
+  new SlashCommandBuilder()
     .setName("ping")
     .setDescription("Check Noise Bot response."),
   new SlashCommandBuilder()
