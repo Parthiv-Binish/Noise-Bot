@@ -128,6 +128,33 @@ export const commandDefinitions = [
       .addUserOption((o) => o.setName("member").setDescription("Member to celebrate").setRequired(true))),
 
   new SlashCommandBuilder()
+    .setName("ticket")
+    .setDescription("Open or close a private support ticket.")
+    .addSubcommand(s => s.setName("open").setDescription("Create a private support ticket.")
+      .addStringOption(o => o.setName("subject").setDescription("What do you need help with?").setRequired(true).setMaxLength(100))
+      .addStringOption(o => o.setName("details").setDescription("Describe the issue").setRequired(true).setMaxLength(1500)))
+    .addSubcommand(s => s.setName("close").setDescription("Close the ticket in this channel.")),
+  new SlashCommandBuilder()
+    .setName("suggest")
+    .setDescription("Submit a suggestion for the community.")
+    .addStringOption(o => o.setName("suggestion").setDescription("Your suggestion").setRequired(true).setMaxLength(1500)),
+  new SlashCommandBuilder()
+    .setName("report")
+    .setDescription("Privately report a member or issue to moderators.")
+    .addStringOption(o => o.setName("details").setDescription("Describe what happened").setRequired(true).setMaxLength(1500))
+    .addUserOption(o => o.setName("member").setDescription("Member involved (optional)")),
+  new SlashCommandBuilder()
+    .setName("poll")
+    .setDescription("Create a simple community poll.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
+    .addStringOption(o => o.setName("question").setDescription("Poll question").setRequired(true).setMaxLength(200))
+    .addStringOption(o => o.setName("option_a").setDescription("First option").setRequired(true).setMaxLength(80))
+    .addStringOption(o => o.setName("option_b").setDescription("Second option").setRequired(true).setMaxLength(80))
+    .addStringOption(o => o.setName("option_c").setDescription("Optional third option").setMaxLength(80)),
+  new SlashCommandBuilder()
+    .setName("leaderboard")
+    .setDescription("Show the server XP leaderboard."),
+  new SlashCommandBuilder()
     .setName("ping")
     .setDescription("Check Noise Bot response."),
   new SlashCommandBuilder()
