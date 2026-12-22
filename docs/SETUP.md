@@ -1,12 +1,27 @@
 # Local setup
 
 ## Discord application
-1. Create an application in the Discord Developer Portal and add a bot.
-2. Copy the bot token and Application ID into .env as DISCORD_TOKEN and DISCORD_CLIENT_ID.
-3. Enable Server Members Intent and Message Content Intent. Message Content is required for message-history scanning.
-4. Invite with bot and applications.commands scopes. Grant only the permissions required by the commands: View Channels, Read Message History, Send Messages, Manage Messages, Moderate Members, Kick Members and Ban Members.
 
-## Install and configure
+1. Create an application in the Discord Developer Portal and add a bot.
+2. Copy the bot token, Application ID and OAuth2 client secret into the environment variables described below.
+3. Add the redirect URI `https://YOUR_VERCEL_DOMAIN/api/auth/discord` under OAuth2 > Redirects.
+4. Enable Server Members Intent and Message Content Intent. Message Content is required for message-history scanning.
+5. Invite the bot with `bot` and `applications.commands` scopes. Grant only the permissions required by the commands: View Channels, Read Message History, Send Messages, Manage Messages, Moderate Members, Kick Members and Ban Members.
+
+## Environment
+
+Set these server-side variables. Never use a `VITE_` prefix for secrets.
+
+- `DISCORD_TOKEN` — bot token.
+- `DISCORD_CLIENT_ID` — Discord application ID.
+- `DISCORD_CLIENT_SECRET` — OAuth2 client secret for that same application.
+- `DISCORD_GUILD_ID` — the server the dashboard manages.
+- `DATABASE_URL` — PostgreSQL connection string shared by bot and dashboard.
+- `SESSION_SECRET` — random secret with at least 32 characters.
+- `APP_URL` — exact HTTPS origin of the dashboard, without a trailing slash.
+
+## Install and run the bot
+
 Requires Node.js 20+ and PostgreSQL.
 
 ```bash
@@ -18,6 +33,16 @@ npm run deploy:commands
 npm run dev:bot
 ```
 
-Set DATABASE_URL to your PostgreSQL connection string. Set DISCORD_GUILD_ID during development for immediate guild command updates; omit it to register global commands.
+Set `DISCORD_GUILD_ID` during development for immediate guild command updates; omit it to register global commands.
 
-The dashboard and authenticated OAuth API are not yet implemented. Do not deploy the dashboard as a live management console until server-side Discord authorization is added.
+## Dashboard development
+
+The dashboard uses Vercel Node functions for its API routes. Use `vercel dev` from the repository root to run the Vite frontend and `/api` handlers together locally. Set `APP_URL=http://localhost:3000` for local testing and add `http://localhost:3000/api/auth/discord` as a Discord OAuth redirect URI for a separate development OAuth app.
+
+## Access policy
+
+Discord OAuth identifies the user. The API then checks that the user is a member of `DISCORD_GUILD_ID` and has Manage Server, Administrator, or is the server owner. This check runs on each protected API request. Dashboard pages are currently read-only; destructive moderation actions are not exposed through the web UI.
+
+## Database
+
+The bot uses Prisma. The dashboard API reads the same `ModerationCase` and `AuditEvent` tables using Neon's serverless Postgres driver. Run `npm run db:push` before the first bot start or apply the versioned SQL migration in `prisma/migrations`.
