@@ -42,7 +42,7 @@ The dashboard uses Vercel Node functions for its API routes. Use `vercel dev` fr
 
 ## Access policy
 
-Discord OAuth identifies the user. The API then checks that the user is a member of `DISCORD_GUILD_ID` and has Manage Server, Administrator, or is the server owner. This check runs on each protected API request. Dashboard pages are currently read-only; destructive moderation actions are not exposed through the web UI.
+Discord OAuth identifies the user. The API then checks that the user is a member of `DISCORD_GUILD_ID` and has Manage Server, Administrator, or is the server owner. This check runs on each protected API request. Dashboard moderation actions also enforce action-specific permissions, role hierarchy, same-origin requests and explicit confirmation before writing an audit record.
 
 ## Database
 
