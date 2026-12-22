@@ -51,6 +51,7 @@ async function recordCase(
       metadata: { caseNumber: result.caseNumber, ...(metadata ?? {}) } as Prisma.InputJsonObject
     }
   });
+  await sendModerationLog(await client.guilds.fetch(guildId), type, targetId, moderatorId, reason, result.caseNumber).catch((error) => console.error("Case log delivery failed", error));
   return result;
 }
 
@@ -71,6 +72,16 @@ async function sendModerationLog(guild: import("discord.js").Guild, action: stri
     )
     .setTimestamp();
   await logChannel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+}
+
+async function sendBotActionLog(guild: import("discord.js").Guild, action: string, actorId: string, details: string, targetId?: string) {
+  const channel = guild.channels.cache.find((item) => item.name === "🛠〢ᴍᴏᴅꜱ-logs" && item.isTextBased() && "send" in item);
+  if (!channel || !channel.isTextBased() || !("send" in channel)) { console.warn("Moderation log channel missing in guild " + guild.id); return; }
+  const embed = new EmbedBuilder().setColor(0x5865F2).setTitle("Noise Bot · " + action.replaceAll("_", " ")).setDescription(details.slice(0, 4000)).addFields(
+    { name: "Performed by", value: actorId === client.user?.id ? "Noise Bot" : "<@!" + actorId + ">", inline: true },
+    ...(targetId ? [{ name: "Target", value: "<@!" + targetId + ">", inline: true }] : [])
+  ).setTimestamp();
+  await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
 }
 
 function hasPermission(interaction: { memberPermissions: { has: (permission: bigint) => boolean } | null }, permission: bigint) {
@@ -280,6 +291,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         action: goingOnDuty ? "MODERATOR_ON_DUTY" : "MODERATOR_OFF_DUTY",
         metadata: { addedRoleId: addRole.id, removedRoleId: removeRole.id, source: "duty-panel" }
       } }).catch((error) => console.error("Moderator duty audit failed", error));
+      await sendBotActionLog(guild, goingOnDuty ? "MODERATOR_ON_DUTY" : "MODERATOR_OFF_DUTY", actorId, "Moderator changed duty status.").catch((error) => console.error("Duty log failed", error));
       await interaction.reply({ content: goingOnDuty ? "You are now **On Duty**." : "You are now **Off Duty**.", ephemeral: true });
     } catch (error) {
       console.error("Moderator duty toggle failed", error);
@@ -309,6 +321,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         action: removing ? "SELF_ROLE_REMOVE" : "SELF_ROLE_ADD",
         metadata: { roleId, roleName: role.name, source: "button-panel" }
       } }).catch((error) => console.error("Self-role panel audit failed", error));
+      await sendBotActionLog(guild, removing ? "SELF_ROLE_REMOVE" : "SELF_ROLE_ADD", interaction.user.id, "Self-service role " + (removing ? "removed: " : "added: ") + role.name).catch((error) => console.error("Self-role log failed", error));
       await interaction.reply({ content: removing ? `Removed **${role.name}** from your roles.` : `Added **${role.name}** to your roles.`, ephemeral: true });
     } catch (error) {
       console.error("Self-role panel interaction failed", error);
@@ -387,6 +400,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         action: subcommand === "add" ? "ROLE_ASSIGNED" : "ROLE_REMOVED",
         metadata: { roleId: role.id, roleName: role.name, source: "slash-command" }
       } }).catch((error) => console.error("Role action audit failed", error));
+      await sendBotActionLog(guild, subcommand === "add" ? "ROLE_ASSIGNED" : "ROLE_REMOVED", actorId, role.name + " " + (subcommand === "add" ? "assigned to " : "removed from ") + member.user.tag, member.id).catch((error) => console.error("Role log failed", error));
       await interaction.reply({ content: `${subcommand === "add" ? "Assigned" : "Removed"} **${role.name}** ${subcommand === "add" ? "to" : "from"} <@${member.id}>.`, ephemeral: true });
       return;
     }
@@ -414,6 +428,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         guildId: guild.id, actorId, action: "SCHEDULED_POST_CREATED",
         metadata: { scheduleId: job.id, channelId: channel.id, sendAt: sendAt.toISOString(), repeatEveryMinutes }
       } }).catch((error) => console.error("Scheduled post audit failed", error));
+      await sendBotActionLog(guild, "SCHEDULED_POST_CREATED", actorId, "Scheduled a post for <#" + channel.id + "> at " + sendAt.toISOString() + " (" + repeat + ").").catch((error) => console.error("Schedule log failed", error));
       await interaction.reply({ content: `Post scheduled for <t:${Math.floor(sendAt.getTime()/1000)}:F> in <#${channel.id}>.`, ephemeral: true });
       return;
     }
@@ -442,6 +457,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           guildId: guild.id, actorId, action: "WELCOME_RULES_UPDATED",
           metadata: { enabled: true, rulesLength: rules.length }
         } }).catch((error) => console.error("Welcome rules audit failed", error));
+        await sendBotActionLog(guild, "WELCOME_RULES_UPDATED", actorId, "Welcome rule DMs enabled/updated. Rules length: " + rules.length).catch((error) => console.error("Welcome config log failed", error));
         await interaction.reply({ content: "Welcome rule DMs are now **enabled**. New members will receive these rules by DM.", ephemeral: true });
         return;
       }
@@ -485,6 +501,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         guildId: guild.id, actorId, action: "ANNOUNCEMENT_SENT",
         metadata: { channelId: channel.id, messageId: sent.id }
       } }).catch((error) => console.error("Announcement audit failed", error));
+      await sendBotActionLog(guild, "ANNOUNCEMENT_SENT", actorId, "Announcement sent to <#" + channel.id + "> · Message ID " + sent.id).catch((error) => console.error("Announcement log failed", error));
       await interaction.editReply("Announcement sent successfully.");
       return;
     }
@@ -540,6 +557,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
             metadata: { operation: subcommand, wordCount: (next.bannedWords ?? []).length }
           }
         }).catch((error) => console.error("Automod settings audit failed", error));
+        await sendBotActionLog(guild, "AUTOMOD_SETTINGS_UPDATED", actorId, "Automatic moderation configuration changed: " + subcommand + ". Blocked words: " + (next.bannedWords ?? []).length).catch((error) => console.error("Automod settings log failed", error));
       };
 
       if (subcommand === "enable" || subcommand === "disable") {
@@ -702,6 +720,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         action: removing ? "SELF_ROLE_REMOVE" : "SELF_ROLE_ADD",
         metadata: { roleId, roleName: role.name }
       } }).catch((error) => console.error("Self-role audit failed", error));
+      await sendBotActionLog(guild, removing ? "SELF_ROLE_REMOVE" : "SELF_ROLE_ADD", actorId, "Self-service role " + (removing ? "removed: " : "added: ") + role.name, actorId).catch((error) => console.error("Self-role log failed", error));
       await interaction.reply({ content: removing ? `Removed **${role.name}** from your roles.` : `Added **${role.name}** to your roles.`, ephemeral: true });
       return;
     }
@@ -754,12 +773,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
       } catch (error) {
         console.warn("Could not DM warning to member " + target.id + "; their DMs may be closed.", error);
       }
-      await sendModerationLog(guild, "WARN", target.id, actorId, reason, entry.caseNumber).catch((error) => console.error("Warning log delivery failed", error));
       await interaction.reply({
         content: "Warning recorded for <@!" + target.id + "> · Case #" + entry.caseNumber + ". " + (dmSent ? "The member was notified by DM." : "The warning DM could not be delivered; the case is still recorded."),
         ephemeral: true
       });
-      await interaction.reply({ content: `Warning recorded for <@${target.id}> · Case #${entry.caseNumber}`, ephemeral: true });
       return;
     }
 
@@ -831,7 +848,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
       const type = interaction.commandName.toUpperCase();
       const entry = await recordCase(guild.id, target.id, actorId, type, reason);
-      await sendModerationLog(guild, type, target.id, actorId, reason, entry.caseNumber).catch((error) => console.error(type + " log delivery failed", error));
       await interaction.reply({ content: `${type} completed for <@${target.id}> · Case #${entry.caseNumber}`, ephemeral: true });
       return;
     }
