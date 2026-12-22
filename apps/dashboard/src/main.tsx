@@ -237,7 +237,7 @@ function AutomationPanel({ channels, mode }: { channels: Array<{id:string;name:s
     <button className="action-submit" disabled={busy||!channelId||!content.trim()||!sendAt||new Date(sendAt).getTime()<Date.now()+60000} onClick={()=>void schedulePost()}>{busy?"Saving…":"Schedule announcement"}</button>
     {message&&<div className="action-success">{message}</div>}
     <h2>Pending scheduled posts</h2>
-    <div className="table-wrap"><table><thead><tr><th>Channel</th><th>Message</th><th>Scheduled time</th><th></th></tr></thead><tbody>{schedules.map(job=><tr key={job.id}><td>{channels.find(c=>c.id===job.channelId)?.name??job.channelId}</td><td>{job.content}</td><td>{new Date(job.sendAt).toLocaleString()}</td><td><button className="text-button" disabled={busy} onClick={()=>void cancel(job.id)}>Cancel</button></td></tr>)}{!schedules.length&&<EmptyRow text="No scheduled messages."/></tbody></table></div>
+    <div className="table-wrap"><table><thead><tr><th>Channel</th><th>Message</th><th>Scheduled time</th><th></th></tr></thead><tbody>{schedules.map(job=><tr key={job.id}><td>{channels.find(c=>c.id===job.channelId)?.name??job.channelId}</td><td>{job.content}</td><td>{new Date(job.sendAt).toLocaleString()}</td><td><button className="text-button" disabled={busy} onClick={()=>void cancel(job.id)}>Cancel</button></td></tr>)}{!schedules.length&&<EmptyRow text="No scheduled messages."/>}</tbody></table></div>
     <p className="warning">Render Free can sleep while idle. Scheduled delivery cannot be guaranteed unless the bot worker is awake at send time.</p>
   </section>;
 }
