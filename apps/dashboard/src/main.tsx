@@ -172,7 +172,7 @@ function App() {
 }
 
 function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string;name:string;type:number}>; roles: Array<{id:string;name:string;color:number;position:number}>; mode: "automod" | "scheduled" }) {
-  const [automod, setAutomod] = useState({ enabled:false, bannedWords:[] as string[], blockLinks:false, antiSpam:false, repeatMessage:false, maxRepeats:3, maxMessages:5, windowSeconds:5 });
+  const [automod, setAutomod] = useState({ enabled:false, bannedWords:[] as string[], blockLinks:false, antiSpam:false, repeatMessage:false, maxRepeats:3, maxMessages:5, windowSeconds:5, welcomeEnabled:false, welcomeRules:"" });
   const [words, setWords] = useState("");
   const [lobby, setLobby] = useState("");
   const [category, setCategory] = useState("");
@@ -187,7 +187,7 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
   async function load() {
     const data = await api<any>("/api/server/tools");
     const a = data.settings?.automod ?? {};
-    setAutomod({ enabled:a.enabled===true, bannedWords:Array.isArray(a.bannedWords)?a.bannedWords:[], blockLinks:a.blockLinks===true, antiSpam:a.antiSpam===true, repeatMessage:a.repeatMessage===true, maxRepeats:Number(a.maxRepeats)||3, maxMessages:Number(a.maxMessages)||5, windowSeconds:Number(a.windowSeconds)||5 });
+    setAutomod({ enabled:a.enabled===true, bannedWords:Array.isArray(a.bannedWords)?a.bannedWords:[], blockLinks:a.blockLinks===true, antiSpam:a.antiSpam===true, repeatMessage:a.repeatMessage===true, maxRepeats:Number(a.maxRepeats)||3, maxMessages:Number(a.maxMessages)||5, windowSeconds:Number(a.windowSeconds)||5, welcomeEnabled:a.welcomeEnabled===true, welcomeRules:typeof a.welcomeRules==="string"?a.welcomeRules:"" });
     setWords((a.bannedWords ?? []).join("\n"));
     setLobby(data.settings?.tempVoiceLobbyId ?? "");
     setCategory(data.settings?.tempVoiceCategoryId ?? "");
@@ -222,6 +222,12 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
       <label>Maximum messages<input className="form-input" type="number" min="2" max="15" value={automod.maxMessages} onChange={e=>setAutomod({...automod,maxMessages:Number(e.target.value)})}/></label>
       <label>Time window (seconds)<input className="form-input" type="number" min="2" max="30" value={automod.windowSeconds} onChange={e=>setAutomod({...automod,windowSeconds:Number(e.target.value)})}/></label>
     </div>
+    <div className="divider"/>
+    <h2>New member welcome DM</h2>
+    <p className="muted-text">Automatically send these server rules to every new member by direct message when they join.</p>
+    <label className="toggle-row"><input type="checkbox" checked={automod.welcomeEnabled} onChange={e=>setAutomod({...automod,welcomeEnabled:e.target.checked})}/> Enable welcome rules DM for new members</label>
+    <label>Welcome rules<textarea className="form-input" rows={7} maxLength={1800} value={automod.welcomeRules} onChange={e=>setAutomod({...automod,welcomeRules:e.target.value})} placeholder={"1. Be respectful to everyone.\\n2. No spam or advertising.\\n3. Follow moderator instructions."}/></label>
+    <p className="warning">Discord must have Server Members Intent enabled in the Developer Portal, and Render must have ENABLE_GUILD_MEMBERS_INTENT=true. Members who block server DMs may not receive the message.</p>
     <div className="divider"/>
     <h2>Self-service roles</h2><p className="muted-text">Choose roles members may add or remove with /self-role, or publish them as interactive buttons using /role-panel. Only non-managed roles are listed.</p>
     <div className="role-checks">{roles.filter(r=>r.position>0).map(role=><label key={role.id} className="toggle-row"><input type="checkbox" checked={selfRoleIds.includes(role.id)} onChange={e=>setSelfRoleIds(current=>e.target.checked?[...current,role.id]:current.filter(id=>id!==role.id))}/>{role.name}</label>)}</div>
