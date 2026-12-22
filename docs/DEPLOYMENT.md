@@ -60,7 +60,7 @@ Register `https://YOUR_VERCEL_DOMAIN/api/auth/discord` as an OAuth2 redirect URI
 
 The API includes `/api/auth/discord`, `/api/auth/me`, `/api/auth/logout`, `/api/guild/overview`, `/api/cases`, `/api/audit` and `/api/health`.
 
-The dashboard currently offers read-only overview, case history and audit logs. It does not yet expose ban/kick/timeout/purge controls. Keep it read-only until each write action has its own server-side permission check, CSRF protection, confirmation flow and audit handling.
+The dashboard offers overview, case history, audit logs and warn/timeout/kick/ban actions. Write routes enforce the signed session, current guild permissions, action-specific permissions, role hierarchy and same-origin checks; the UI requires explicit confirmation and successful actions are written to the audit log. User-message purge remains available through the bot command in a text channel.
 
 ## Verification checklist
 
