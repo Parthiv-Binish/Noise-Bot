@@ -30,10 +30,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const db = sqlClient();
     if (req.method === "GET") {
       const [settings, schedules] = await Promise.all([
-        db`SELECT "automod", "tempVoiceLobbyId", "tempVoiceCategoryId" FROM "GuildSettings" WHERE "guildId" = ${access.guildId} LIMIT 1`,
+        db`SELECT "automod", "tempVoiceLobbyId", "tempVoiceCategoryId", "selfRoleIds" FROM "GuildSettings" WHERE "guildId" = ${access.guildId} LIMIT 1`,
         db`SELECT id, "channelId", content, "sendAt", "createdAt" FROM "ScheduledMessage" WHERE "guildId" = ${access.guildId} AND "sentAt" IS NULL ORDER BY "sendAt" ASC LIMIT 50`
       ]);
-      return res.status(200).json({ settings: settings[0] ?? { automod: { enabled: false, bannedWords: [], blockLinks: false, antiSpam: false, maxMessages: 5, windowSeconds: 5 }, tempVoiceLobbyId: null, tempVoiceCategoryId: null }, schedules });
+      return res.status(200).json({ settings: settings[0] ?? { automod: { enabled: false, bannedWords: [], blockLinks: false, antiSpam: false, maxMessages: 5, windowSeconds: 5 }, tempVoiceLobbyId: null, tempVoiceCategoryId: null, selfRoleIds: [] }, schedules });
     }
     const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, any>;
     const config = discordConfig();
@@ -49,10 +49,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       };
       const lobby = body.tempVoiceLobbyId ? String(body.tempVoiceLobbyId) : null;
       const category = body.tempVoiceCategoryId ? String(body.tempVoiceCategoryId) : null;
+      const requestedSelfRoles = Array.isArray(body.selfRoleIds) ? body.selfRoleIds.map((v: unknown) => String(v)) : [];
+      const validRoleIds = new Set(access.roles.filter((r: any) => r.id !== access.guildId && !r.managed).map((r: any) => r.id));
+      const selfRoleIds = [...new Set(requestedSelfRoles)].filter((id: string) => ID.test(id) && validRoleIds.has(id)).slice(0, 50);
       if ((lobby && !ID.test(lobby)) || (category && !ID.test(category))) return fail(res, 400, "Invalid voice channel or category ID.");
-      await db`INSERT INTO "GuildSettings" ("guildId", "automod", "tempVoiceLobbyId", "tempVoiceCategoryId", "updatedAt")
-        VALUES (${access.guildId}, ${JSON.stringify(safeAutomod)}::jsonb, ${lobby}, ${category}, NOW())
-        ON CONFLICT ("guildId") DO UPDATE SET "automod" = EXCLUDED."automod", "tempVoiceLobbyId" = EXCLUDED."tempVoiceLobbyId", "tempVoiceCategoryId" = EXCLUDED."tempVoiceCategoryId", "updatedAt" = NOW()`;
+      await db`INSERT INTO "GuildSettings" ("guildId", "automod", "tempVoiceLobbyId", "tempVoiceCategoryId", "selfRoleIds", "updatedAt")
+        VALUES (${access.guildId}, ${JSON.stringify(safeAutomod)}::jsonb, ${lobby}, ${category}, ${selfRoleIds}, NOW())
+        ON CONFLICT ("guildId") DO UPDATE SET "automod" = EXCLUDED."automod", "tempVoiceLobbyId" = EXCLUDED."tempVoiceLobbyId", "tempVoiceCategoryId" = EXCLUDED."tempVoiceCategoryId", "selfRoleIds" = EXCLUDED."selfRoleIds", "updatedAt" = NOW()`;
       return res.status(200).json({ success: true });
     }
     if (body.action === "schedule") {
