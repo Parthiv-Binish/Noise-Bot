@@ -1,17 +1,22 @@
 # Deployment guide
 
+## Shared PostgreSQL database
+
+Use one dedicated PostgreSQL database for Noise Bot. Do not reuse databases belonging to other applications. Configure the same `DATABASE_URL` for the bot worker and Vercel dashboard API.
+
+Run `npm run db:generate` and `npm run db:push` from the repository root before starting the bot. The schema is defined in `packages/database/prisma/schema.prisma`; the dashboard reads those same tables.
+
 ## Discord bot worker
 
 The bot maintains a Discord Gateway connection, so it must run continuously as a worker or VPS process. Do not deploy it as a request/response serverless function.
 
-### Required environment variables
-
+Required environment variables:
 - `DISCORD_TOKEN` — bot token from the Discord Developer Portal.
-- `DISCORD_CLIENT_ID` — Discord application ID (used to register slash commands).
+- `DISCORD_CLIENT_ID` — Discord application ID.
 - `DISCORD_GUILD_ID` — optional development guild for fast command registration.
-- `DATABASE_URL` — PostgreSQL connection string.
+- `DATABASE_URL` — shared PostgreSQL connection string.
 
-Set these in the host's secret/environment settings. Do not add a real `.env` file to Git.
+Set secrets in the worker host. Do not commit a real `.env` file.
 
 ### Docker
 
@@ -27,19 +32,42 @@ The container needs outbound HTTPS/WebSocket access to Discord and outbound data
 ### VPS with systemd
 
 1. Install Node.js 20+ and npm 10+.
-2. Clone the repository and create a protected `.env` file outside version control.
+2. Clone the repository and create a protected `.env` file.
 3. Run `npm install`, `npm run db:generate`, `npm run db:push` and `npm run build:bot`.
-4. Run the worker with `npm --workspace @noise-bot/bot run start` under a dedicated unprivileged Linux user.
+4. Run `npm --workspace @noise-bot/bot run start` under a dedicated unprivileged Linux user.
 5. Configure systemd restart-on-failure and inspect logs with `journalctl`.
 
-Keep the token readable only by the service account. Use a database backup plan before production use.
+## Vercel dashboard and API
 
-## Dashboard
+The Vercel project should use the repository root as its root directory:
+- Install: `npm install`
+- Build: `npm run build:dashboard`
+- Output: `apps/dashboard/dist`
+- Node.js: 20.x
+- API region: Singapore (`sin1`)
 
-Vercel can host the Vite dashboard as a static site using:
+Set these environment variables in Vercel (Production, Preview and Development as appropriate):
+- `APP_URL` — exact public dashboard origin.
+- `SESSION_SECRET` — random secret, minimum 32 characters.
+- `DISCORD_CLIENT_ID` — Discord application ID.
+- `DISCORD_CLIENT_SECRET` — Discord OAuth2 client secret.
+- `DISCORD_TOKEN` — bot token (server-side only).
+- `DISCORD_GUILD_ID` — server ID.
+- `DATABASE_URL` — same database used by the bot.
 
-- Root directory: `apps/dashboard` only if the build does not require root workspace packages; otherwise configure the repository root as the project root.
-- Build command: `npm run build:dashboard`
-- Output directory: `apps/dashboard/dist` when building from repository root, or `dist` when building from `apps/dashboard`.
+Register `https://YOUR_VERCEL_DOMAIN/api/auth/discord` as an OAuth2 redirect URI in the Discord Developer Portal. Do not prefix secrets with `VITE_`; they must never be sent to the browser.
 
-The current dashboard is a frontend preview only. It has no Discord OAuth, authenticated API or live guild data. Do not expose bot tokens in browser environment variables. Add a trusted server-side API and OAuth session layer before enabling dashboard moderation actions.
+The API includes `/api/auth/discord`, `/api/auth/me`, `/api/auth/logout`, `/api/guild/overview`, `/api/cases`, `/api/audit` and `/api/health`.
+
+The dashboard currently offers read-only overview, case history and audit logs. It does not yet expose ban/kick/timeout/purge controls. Keep it read-only until each write action has its own server-side permission check, CSRF protection, confirmation flow and audit handling.
+
+## Verification checklist
+
+- Confirm CI passes for bot and dashboard builds.
+- Confirm the database schema is applied.
+- Confirm `/api/health` responds.
+- Confirm Discord OAuth callback uses the exact registered redirect URI.
+- Confirm a server owner / Manage Server moderator can sign in.
+- Confirm a non-moderator receives 403.
+- Confirm overview, cases and audit records load from the same guild and database.
+- Confirm the bot worker stays connected after process restart.
