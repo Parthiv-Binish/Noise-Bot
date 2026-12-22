@@ -1,25 +1,35 @@
 # Noise Bot
 
-Custom Discord server management bot with slash commands, persistent moderation records and a web dashboard foundation.
+Discord server management bot with moderation commands, PostgreSQL case history, and a Discord-authenticated moderation dashboard.
 
-## Included in this repository
+## Current features
 
-- Discord.js v14 bot: `/ping`, `/warn`, `/warnings`, `/timeout`, `/kick`, `/ban`, `/purge-user`.
-- PostgreSQL + Prisma schema for moderation cases and audit events.
-- Confirm-before-delete workflow for current-channel user-message cleanup.
-- React + Vite responsive dashboard shell.
-- Setup, feature roadmap and security documentation.
+### Discord bot
+- `/ping`, `/warn`, `/warnings`, `/timeout`, `/kick`, `/ban`, and `/purge-user` (registered automatically when the bot starts).
+- Permission and role-hierarchy checks for member moderation.
+- User purge can scan the current channel or accessible server text channels, has a configurable global scan limit, previews matches, requires confirmation from the initiating moderator, and records counts without storing message contents.
+- Prisma persistence for moderation cases and audit events.
 
-## Structure
+### Dashboard and API
+- Discord OAuth2 sign-in with state validation and an HMAC-signed, HttpOnly, Secure, SameSite=Lax session cookie.
+- Each protected API request checks current guild membership and requires server owner, Manage Server, or Administrator access.
+- Live Discord server overview (member estimate, channel count, role count).
+- Dashboard actions for warn, timeout, kick and ban, with explicit confirmation, server-side permission and role-hierarchy checks, and audit records.
+- Moderation case history and audit log backed by the same PostgreSQL database as the bot.
+- Vercel Node API routes and React/Vite frontend.
 
-- `apps/bot` — Discord bot and slash-command registration.
-- `apps/dashboard` — React + Vite dashboard starter.
-- `packages/database` — Prisma schema and shared database client.
-- `docs` — setup, security and feature roadmap.
+## Repository layout
 
-## Quick start
+- `apps/bot` — Discord gateway worker and slash commands.
+- `apps/dashboard` — React + Vite dashboard.
+- `api` — Vercel serverless API routes.
+- `lib/server` — server-only Discord session and authorization helpers.
+- `packages/database` — Prisma schema and migrations.
+- `docs` — setup, deployment and security notes.
 
-Requirements: Node.js 20+, npm 10+, PostgreSQL and a Discord application.
+## Local setup
+
+Requirements: Node.js 22.12+, npm 10+, PostgreSQL and a Discord application.
 
 ```bash
 cp .env.example .env
@@ -30,26 +40,26 @@ npm run deploy:commands
 npm run dev:bot
 ```
 
-Configure `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, optional `DISCORD_GUILD_ID` and `DATABASE_URL` in `.env`. See [docs/SETUP.md](docs/SETUP.md) for the Developer Portal setup. Run the dashboard with `npm run dev:dashboard`.
+Set all required values from `.env.example`. Never commit secrets. Run the dashboard and API together using `vercel dev` from the repository root.
 
-## Message cleanup behavior
+## Vercel configuration
 
-`/purge-user` scans a bounded number of recent messages in the current text channel, previews the matches and requires a second confirmation from the moderator who started the operation. It bulk-deletes eligible messages and individually deletes messages older than Discord's 14-day bulk-delete window. Cross-channel cleanup is not enabled in this release.
+The dashboard project uses the repository root:
+- Install command: `npm install`
+- Build command: `npm run build:dashboard`
+- Output directory: `apps/dashboard/dist`
+- Node.js runtime: 24.x
 
-## Dashboard status
+The bot is a persistent Discord Gateway worker and must run on a VPS or background worker. Do not deploy it as a serverless request handler.
 
-The dashboard is currently a frontend shell. Discord OAuth, authenticated API routes, live guild data and dashboard write controls are not implemented yet. It does not display fabricated server metrics.
+## Not yet implemented
 
-## Safety principles
+- Dashboard member search and role management.
+- Anti-raid detection, automated content moderation, tickets, scheduled cleanup and quarantine.
+- Live member search and role-management tools.
 
-- Least-privilege permissions; never require Administrator by default.
-- Check moderator permissions, bot permissions and role hierarchy.
-- Preview and confirm destructive operations.
-- Record moderator, target, reason, scope and result; do not log deleted message bodies.
-- Keep secrets in environment variables, never in Git.
+Dashboard moderation writes require a same-origin request, action-specific Discord permissions, role-hierarchy checks, explicit confirmation and an audit record. Keep new write features behind the same controls.
 
-See [docs/FEATURES.md](docs/FEATURES.md) for the roadmap and [docs/SECURITY.md](docs/SECURITY.md) for safeguards.
+## Security
 
-## License
-
-No license has been selected. All rights reserved by default until the repository owner adds one.
+See [docs/SECURITY.md](docs/SECURITY.md), [docs/SETUP.md](docs/SETUP.md), and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

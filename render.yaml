@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: noise-bot-free
+    runtime: docker
+    region: singapore
+    plan: free
+    branch: feature/production-foundation
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
