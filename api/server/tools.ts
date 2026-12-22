@@ -53,6 +53,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         repeatMessage: automod.repeatMessage === true, maxRepeats: Math.min(5, Math.max(2, Number(automod.maxRepeats) || 3)),
         maxMessages: Math.min(15, Math.max(2, Number(automod.maxMessages) || 5)),
         windowSeconds: Math.min(30, Math.max(2, Number(automod.windowSeconds) || 5)),
+        autoRoleId: ID.test(String(automod.autoRoleId ?? "")) ? String(automod.autoRoleId) : "",
         welcomeEnabled: automod.welcomeEnabled === true,
         welcomeRules: typeof automod.welcomeRules === "string" ? automod.welcomeRules.trim().slice(0, 1800) : "",
         mentionSpam: automod.mentionSpam === true,
