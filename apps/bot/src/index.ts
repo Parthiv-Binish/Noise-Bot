@@ -115,6 +115,26 @@ client.on(Events.MessageCreate, async (message) => {
   }
 });
 
+client.on(Events.GuildMemberAdd, async (member) => {
+  try {
+    const settings = await prisma.guildSettings.findUnique({ where: { guildId: member.guild.id } });
+    const config = (settings?.automod ?? {}) as { welcomeEnabled?: boolean; welcomeRules?: string };
+    if (config.welcomeEnabled !== true || !config.welcomeRules?.trim()) return;
+    const message = [
+      `Welcome to **${member.guild.name}**, ${member.user.username}!`,
+      "",
+      "Please read and follow our server rules:",
+      config.welcomeRules.trim(),
+      "",
+      "If you have questions, please contact a moderator."
+    ].join("\\n");
+    await member.send({ content: message, allowedMentions: { parse: [] } });
+    console.log(`Sent welcome rules DM to ${member.user.tag} in ${member.guild.id}.`);
+  } catch (error) {
+    console.warn(`Could not send welcome rules DM to member ${member.id}; their DMs may be closed.`, error);
+  }
+});
+
 client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
   try {
     if (newState.guild && newState.channelId && newState.channelId !== oldState.channelId) {
@@ -281,6 +301,100 @@ client.on(Events.InteractionCreate, async (interaction) => {
   const actorId = interaction.user.id;
 
   try {
+    if (interaction.commandName === "welcome") {
+      if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) {
+        await interaction.reply({ content: "You need Manage Server permission to configure welcome messages.", ephemeral: true });
+        return;
+      }
+      const subcommand = interaction.options.getSubcommand();
+      const current = await prisma.guildSettings.findUnique({ where: { guildId: guild.id } });
+      const config = (current?.automod ?? {}) as Record<string, unknown>;
+      if (subcommand === "set-rules") {
+        const rules = interaction.options.getString("rules", true).trim();
+        if (!rules) {
+          await interaction.reply({ content: "Enter the server rules to send to new members.", ephemeral: true });
+          return;
+        }
+        const next = { ...config, welcomeEnabled: true, welcomeRules: rules };
+        await prisma.guildSettings.upsert({
+          where: { guildId: guild.id },
+          create: { guildId: guild.id, automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject },
+          update: { automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject }
+        });
+        await prisma.auditEvent.create({ data: {
+          guildId: guild.id, actorId, action: "WELCOME_RULES_UPDATED",
+          metadata: { enabled: true, rulesLength: rules.length }
+        } }).catch((error) => console.error("Welcome rules audit failed", error));
+        await interaction.reply({ content: "Welcome rule DMs are now **enabled**. New members will receive these rules by DM.", ephemeral: true });
+        return;
+      }
+      if (subcommand === "disable") {
+        const next = { ...config, welcomeEnabled: false };
+        await prisma.guildSettings.upsert({
+          where: { guildId: guild.id },
+          create: { guildId: guild.id, automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject },
+          update: { automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject }
+        });
+        await interaction.reply({ content: "Welcome rule DMs are now **disabled**.", ephemeral: true });
+        return;
+      }
+      if (subcommand === "status") {
+        await interaction.reply({
+          content: `Welcome DMs: **${config.welcomeEnabled === true ? "Enabled" : "Disabled"}**\\nRules configured: **${typeof config.welcomeRules === "string" && config.welcomeRules.trim() ? "Yes" : "No"}**`,
+          ephemeral: true
+        });
+        return;
+      }
+    }
+
+    if (interaction.commandName === "announce") {
+      if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) {
+        await interaction.reply({ content: "You need Manage Server permission to send announcements.", ephemeral: true });
+        return;
+      }
+      const channel = interaction.options.getChannel("channel", true);
+      const content = interaction.options.getString("message", true).trim();
+      if (!channel.isTextBased() || !("send" in channel)) {
+        await interaction.reply({ content: "Choose a text or announcement channel.", ephemeral: true });
+        return;
+      }
+      await interaction.deferReply({ ephemeral: true });
+      const sent = await channel.send({ content, allowedMentions: { parse: [] } });
+      if (channel.type === ChannelType.GuildAnnouncement) {
+        await sent.crosspost().catch((error) => console.error("Announcement crosspost failed", error));
+      }
+      await prisma.auditEvent.create({ data: {
+        guildId: guild.id, actorId, action: "ANNOUNCEMENT_SENT",
+        metadata: { channelId: channel.id, messageId: sent.id }
+      } }).catch((error) => console.error("Announcement audit failed", error));
+      await interaction.editReply("Announcement sent successfully.");
+      return;
+    }
+
+    if (interaction.commandName === "create-channel") {
+      if (!hasPermission(interaction, PermissionFlagsBits.ManageChannels)) {
+        await interaction.reply({ content: "You need Manage Channels permission.", ephemeral: true });
+        return;
+      }
+      const name = interaction.options.getString("name", true).trim().toLowerCase().replace(/[^a-z0-9-_]/g, "-").replace(/-+/g, "-").slice(0, 100);
+      const kind = interaction.options.getString("type", true);
+      const type = kind === "voice" ? ChannelType.GuildVoice : kind === "announcement" ? ChannelType.GuildAnnouncement : kind === "category" ? ChannelType.GuildCategory : ChannelType.GuildText;
+      const created = await guild.channels.create({ name, type });
+      await interaction.reply({ content: `Created channel <#${created.id}>.`, ephemeral: true });
+      return;
+    }
+
+    if (interaction.commandName === "create-role") {
+      if (!hasPermission(interaction, PermissionFlagsBits.ManageRoles)) {
+        await interaction.reply({ content: "You need Manage Roles permission.", ephemeral: true });
+        return;
+      }
+      const name = interaction.options.getString("name", true).trim();
+      const role = await guild.roles.create({ name, reason: `Created by ${interaction.user.tag} using Noise Bot` });
+      await interaction.reply({ content: `Created role **${role.name}** (${role.id}).`, ephemeral: true });
+      return;
+    }
+
     if (interaction.commandName === "automod") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) {
         await interaction.reply({ content: "You need Manage Server permission to configure automatic moderation.", ephemeral: true });
