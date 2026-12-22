@@ -204,7 +204,7 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
     const settingsToSave = { ...automod };
     if (settingsToSave.communityDailyEnabled) {
       if (!settingsToSave.communityChannelId) { setMessage("Choose a community message channel."); return; }
-      const validTime = (value: string) => /^([01]\\d|2[0-3]):[0-5]\\d$/.test(value);
+      const validTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
       if (!validTime(settingsToSave.communityMorningTime) || !validTime(settingsToSave.communityEveningTime)) {
         setMessage("Enter valid 24-hour greeting times (HH:MM, India time).");
         return;
@@ -218,7 +218,7 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
       }
     }
     setBusy(true); setMessage("");
-    try { await api("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-settings",automod:{...settingsToSave,bannedWords:words.split("\\n").map(x=>x.trim()).filter(Boolean)},tempVoiceLobbyId:lobby||null,tempVoiceCategoryId:category||null,selfRoleIds})}); setMessage("Settings saved. The bot will apply them on the next event."); }
+    try { await api("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-settings",automod:{...settingsToSave,bannedWords:words.split("\n").map(x=>x.trim()).filter(Boolean)},tempVoiceLobbyId:lobby||null,tempVoiceCategoryId:category||null,selfRoleIds})}); setMessage("Settings saved. The bot will apply them on the next event."); }
     catch(e){setMessage(e instanceof Error?e.message:"Could not save settings.");} finally{setBusy(false);}
   }
   async function schedulePost() {
