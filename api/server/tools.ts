@@ -1,0 +1,127 @@
+import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { neon } from "@neondatabase/serverless";
+import { discordConfig, handleMethod, requireDashboardAccess, sameOrigin } from "../../lib/server/auth";
+
+const ID = /^\d{17,20}$/;
+const sqlClient = () => {
+  if (!process.env.DATABASE_URL) throw new Error("Database is not configured.");
+  return neon(process.env.DATABASE_URL);
+};
+function fail(res: VercelResponse, status: number, error: string) { return res.status(status).json({ error }); }
+function can(access: any, permission: bigint) {
+  if (access.guild.owner_id === access.session.userId) return true;
+  const ids = new Set<string>(access.member.roles ?? []);
+  const value = access.roles.filter((r: any) => r.id === access.guildId || ids.has(r.id))
+    .reduce((n: bigint, r: any) => n | BigInt(r.permissions), 0n);
+  return (value & 8n) === 8n || (value & permission) === permission;
+}
+async function discord(path: string, token: string, method = "GET", body?: unknown) {
+  return fetch("https://discord.com/api/v10" + path, {
+    method, headers: { Authorization: "Bot " + token, ...(body ? { "Content-Type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  });
+}
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== "GET" && req.method !== "POST") return res.status(405).json({ error: "Method not allowed." });
+  if (req.method === "POST" && !sameOrigin(req)) return fail(res, 403, "Cross-origin request blocked.");
+  try {
+    const access = await requireDashboardAccess(req, res);
+    if (!access) return;
+    const db = sqlClient();
+    if (req.method === "GET") {
+      const [settings, schedules] = await Promise.all([
+        db`SELECT "automod", "tempVoiceLobbyId", "tempVoiceCategoryId" FROM "GuildSettings" WHERE "guildId" = ${access.guildId} LIMIT 1`,
+        db`SELECT id, "channelId", content, "sendAt", "createdAt" FROM "ScheduledMessage" WHERE "guildId" = ${access.guildId} AND "sentAt" IS NULL ORDER BY "sendAt" ASC LIMIT 50`
+      ]);
+      return res.status(200).json({ settings: settings[0] ?? { automod: { enabled: false, bannedWords: [], blockLinks: false, antiSpam: false, maxMessages: 5, windowSeconds: 5 }, tempVoiceLobbyId: null, tempVoiceCategoryId: null }, schedules });
+    }
+    const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, any>;
+    const config = discordConfig();
+    if (body.action === "save-settings") {
+      if (!can(access, 32n)) return fail(res, 403, "Manage Server permission is required.");
+      const automod = body.automod && typeof body.automod === "object" ? body.automod : {};
+      const bannedWords = Array.isArray(automod.bannedWords) ? automod.bannedWords.map((v: unknown) => String(v).trim().toLowerCase()).filter(Boolean).slice(0, 100) : [];
+      const safeAutomod = {
+        enabled: automod.enabled === true, bannedWords,
+        blockLinks: automod.blockLinks === true, antiSpam: automod.antiSpam === true,
+        maxMessages: Math.min(15, Math.max(2, Number(automod.maxMessages) || 5)),
+        windowSeconds: Math.min(30, Math.max(2, Number(automod.windowSeconds) || 5))
+      };
+      const lobby = body.tempVoiceLobbyId ? String(body.tempVoiceLobbyId) : null;
+      const category = body.tempVoiceCategoryId ? String(body.tempVoiceCategoryId) : null;
+      if ((lobby && !ID.test(lobby)) || (category && !ID.test(category))) return fail(res, 400, "Invalid voice channel or category ID.");
+      await db`INSERT INTO "GuildSettings" ("guildId", "automod", "tempVoiceLobbyId", "tempVoiceCategoryId", "updatedAt")
+        VALUES (${access.guildId}, ${JSON.stringify(safeAutomod)}::jsonb, ${lobby}, ${category}, NOW())
+        ON CONFLICT ("guildId") DO UPDATE SET "automod" = EXCLUDED."automod", "tempVoiceLobbyId" = EXCLUDED."tempVoiceLobbyId", "tempVoiceCategoryId" = EXCLUDED."tempVoiceCategoryId", "updatedAt" = NOW()`;
+      return res.status(200).json({ success: true });
+    }
+    if (body.action === "schedule") {
+      if (!can(access, 32n)) return fail(res, 403, "Manage Server permission is required.");
+      const channelId = String(body.channelId ?? "");
+      const content = String(body.content ?? "").trim();
+      const sendAt = new Date(body.sendAt);
+      if (!ID.test(channelId) || !content || content.length > 2000 || !Number.isFinite(sendAt.getTime()) || sendAt.getTime() < Date.now() + 60000 || sendAt.getTime() > Date.now() + 365 * 86400000) return fail(res, 400, "Choose a channel, message and future send time (at least 1 minute, within 1 year).");
+      const ch = await discord(`/channels/${channelId}`, config.botToken);
+      if (!ch.ok) return fail(res, 400, "The bot cannot access that channel.");
+      await db`INSERT INTO "ScheduledMessage" ("id", "guildId", "channelId", content, "sendAt", "createdBy") VALUES (${crypto.randomUUID()}, ${access.guildId}, ${channelId}, ${content}, ${sendAt.toISOString()}, ${access.session.userId})`;
+      return res.status(200).json({ success: true });
+    }
+    if (body.action === "cancel-schedule") {
+      if (!can(access, 32n)) return fail(res, 403, "Manage Server permission is required.");
+      const id = String(body.id ?? "");
+      if (!id) return fail(res, 400, "Schedule ID is required.");
+      await db`DELETE FROM "ScheduledMessage" WHERE id = ${id} AND "guildId" = ${access.guildId} AND "sentAt" IS NULL`;
+      return res.status(200).json({ success: true });
+    }
+    if (body.action === "search-members") {
+      const query = String(body.query ?? "").trim().toLowerCase();
+      if (query.length < 2) return fail(res, 400, "Enter at least 2 characters.");
+      const members = await discord(`/guilds/${access.guildId}/members/search?query=${encodeURIComponent(query)}&limit=25`, config.botToken);
+      if (!members.ok) return fail(res, 502, "Discord member search failed.");
+      const rows = await members.json() as any[];
+      return res.status(200).json({ members: rows.map(m => ({ id: m.user.id, username: m.user.username, globalName: m.user.global_name, bot: m.user.bot })) });
+    }
+    if (body.action === "purge-user") {
+      if (!can(access, 8192n)) return fail(res, 403, "Manage Messages permission is required.");
+      const userId = String(body.userId ?? "");
+      const channelId = body.channelId ? String(body.channelId) : "";
+      const after = body.after ? new Date(body.after) : null;
+      const beforeDate = body.before ? new Date(body.before) : null;
+      const scanLimit = Math.min(5000, Math.max(1, Number(body.scanLimit) || 1000));
+      if (!ID.test(userId) || (channelId && !ID.test(channelId)) || (after && !Number.isFinite(after.getTime())) || (beforeDate && !Number.isFinite(beforeDate.getTime())) || (after && beforeDate && after >= beforeDate)) return fail(res, 400, "Check the user ID, channel and date range.");
+      const channelsResponse = channelId ? null : await discord(`/guilds/${access.guildId}/channels`, config.botToken);
+      const channels = channelId ? [{ id: channelId, type: 0 }] : channelsResponse?.ok ? await channelsResponse.json() as any[] : [];
+      const textChannels = channels.filter((c: any) => c.type === 0 || c.type === 5);
+      let scanned = 0, matched = 0, deleted = 0, failed = 0, skipped = 0;
+      for (const channel of textChannels) {
+        if (scanned >= scanLimit) break;
+        let before: string | undefined;
+        try {
+          while (scanned < scanLimit) {
+            const take = Math.min(100, scanLimit - scanned);
+            const page = await discord(`/channels/${channel.id}/messages?limit=${take}${before ? "&before="+before : ""}`, config.botToken);
+            if (!page.ok) { skipped++; break; }
+            const messages = await page.json() as any[];
+            if (!messages.length) break;
+            scanned += messages.length;
+            const matches = messages.filter(m => m.author?.id === userId && (!after || Date.parse(m.timestamp) >= after.getTime()) && (!beforeDate || Date.parse(m.timestamp) < beforeDate.getTime()));
+            matched += matches.length;
+            for (const m of matches) {
+              const age = Date.now() - Date.parse(m.timestamp);
+              const response = await discord(`/channels/${channel.id}/messages/${m.id}`, config.botToken, "DELETE");
+              if (response.ok || response.status === 404) deleted++; else failed++;
+            }
+            before = messages[messages.length - 1]?.id;
+            if (!before || messages.length < take || (beforeDate && Date.parse(messages[messages.length - 1].timestamp) < beforeDate.getTime())) break;
+          }
+        } catch { skipped++; }
+      }
+      await db`INSERT INTO "AuditEvent" ("id", "guildId", "actorId", action, "targetId", metadata) VALUES (${crypto.randomUUID()}, ${access.guildId}, ${access.session.userId}, 'DASHBOARD_PURGE_USER', ${userId}, ${JSON.stringify({ scanned, matched, deleted, failed, skipped, scanLimit })}::jsonb)`;
+      return res.status(200).json({ scanned, matched, deleted, failed, skipped, scanLimitReached: scanned >= scanLimit });
+    }
+    return fail(res, 400, "Unsupported server tools action.");
+  } catch (error) {
+    console.error("Server tools failed", error);
+    return fail(res, 503, "The server tools request failed. Check database and Discord connectivity.");
+  }
+}
