@@ -59,8 +59,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         antiRaid: automod.antiRaid === true,
         communityDailyEnabled: automod.communityDailyEnabled === true,
         communityChannelId: ID.test(String(automod.communityChannelId ?? "")) ? String(automod.communityChannelId) : "",
-        communityMorningTime: /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(automod.communityMorningTime ?? "")) ? String(automod.communityMorningTime) : "08:00",
-        communityEveningTime: /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(automod.communityEveningTime ?? "")) ? String(automod.communityEveningTime) : "19:00"
+        communityMorningTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(automod.communityMorningTime ?? "")) ? String(automod.communityMorningTime) : "08:00",
+        communityEveningTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(automod.communityEveningTime ?? "")) ? String(automod.communityEveningTime) : "19:00"
       };
       const lobby = body.tempVoiceLobbyId ? String(body.tempVoiceLobbyId) : null;
       const category = body.tempVoiceCategoryId ? String(body.tempVoiceCategoryId) : null;
