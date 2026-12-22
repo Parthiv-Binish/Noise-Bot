@@ -234,22 +234,30 @@ client.on(Events.InteractionCreate, async (interaction) => {
       return;
     }
 
-    if (interaction.commandName === "warn" || interaction.commandName === "warnings") {
+    if (interaction.commandName === "warnings") {
+      const requestedTarget = interaction.options.getUser("member");
+      const isModerator = hasPermission(interaction, PermissionFlagsBits.ModerateMembers);
+      if (requestedTarget && requestedTarget.id !== actorId && !isModerator) {
+        await interaction.reply({ content: "You can only view your own warnings. Moderators can inspect other members.", ephemeral: true });
+        return;
+      }
+      const targetId = requestedTarget?.id ?? actorId;
+      const cases = await prisma.moderationCase.findMany({
+        where: { guildId: guild.id, targetId, type: "WARN" },
+        orderBy: { createdAt: "desc" },
+        take: 10
+      });
+      const rows = cases.map((entry) => `• #${entry.caseNumber} · <t:${Math.floor(entry.createdAt.getTime() / 1000)}:R> · ${entry.reason}`);
+      await interaction.reply({ content: rows.length ? `Recent warnings for <@${targetId}>:\n${rows.join("\n")}` : (targetId === actorId ? "You have no warnings." : "No warnings found for that member."), ephemeral: true });
+      return;
+    }
+
+    if (interaction.commandName === "warn") {
       if (!hasPermission(interaction, PermissionFlagsBits.ModerateMembers)) {
         await interaction.reply({ content: "You need Moderate Members permission.", ephemeral: true });
         return;
       }
       const target = interaction.options.getUser("member", true);
-      if (interaction.commandName === "warnings") {
-        const cases = await prisma.moderationCase.findMany({
-          where: { guildId: guild.id, targetId: target.id, type: "WARN" },
-          orderBy: { createdAt: "desc" },
-          take: 10
-        });
-        const rows = cases.map((entry) => `• #${entry.caseNumber} · <t:${Math.floor(entry.createdAt.getTime() / 1000)}:R> · ${entry.reason}`);
-        await interaction.reply({ content: rows.length ? `Recent warnings for <@${target.id}>:\n${rows.join("\n")}` : "No warnings found.", ephemeral: true });
-        return;
-      }
       const eligibility = await canModerateTarget(guild.id, actorId, target.id);
       if (!eligibility.allowed) {
         await interaction.reply({ content: eligibility.reason, ephemeral: true });
