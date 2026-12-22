@@ -21,6 +21,11 @@ function secret(): string {
 function sign(value: string): string {
   return createHmac("sha256", secret()).update(value).digest("base64url");
 }
+function appendCookie(res: VercelResponse, cookie: string): void {
+  const previous = res.getHeader("Set-Cookie");
+  const values = Array.isArray(previous) ? previous.map(String) : previous ? [String(previous)] : [];
+  res.setHeader("Set-Cookie", [...values, cookie]);
+}
 function cookieMap(req: VercelRequest): Record<string, string> {
   return Object.fromEntries((req.headers.cookie ?? "").split(";").map((part) => {
     const index = part.indexOf("=");
@@ -37,20 +42,20 @@ export function newOAuthState(): string {
   return randomBytes(32).toString("base64url");
 }
 export function setOAuthState(res: VercelResponse, state: string): void {
-  res.setHeader("Set-Cookie", secureCookie(STATE_COOKIE, state, 900));
+  appendCookie(res, secureCookie(STATE_COOKIE, state, 900));
 }
 export function clearOAuthState(res: VercelResponse): void {
-  res.setHeader("Set-Cookie", clearCookie(STATE_COOKIE));
+  appendCookie(res, clearCookie(STATE_COOKIE));
 }
 export function readOAuthState(req: VercelRequest): string | undefined {
   return cookieMap(req)[STATE_COOKIE];
 }
 export function issueSession(res: VercelResponse, session: Omit<Session, "exp">): void {
   const payload = Buffer.from(JSON.stringify({ ...session, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS })).toString("base64url");
-  res.setHeader("Set-Cookie", secureCookie(COOKIE_NAME, `${payload}.${sign(payload)}`, SESSION_TTL_SECONDS));
+  appendCookie(res, secureCookie(COOKIE_NAME, `${payload}.${sign(payload)}`, SESSION_TTL_SECONDS));
 }
 export function clearSession(res: VercelResponse): void {
-  res.setHeader("Set-Cookie", clearCookie(COOKIE_NAME));
+  appendCookie(res, clearCookie(COOKIE_NAME));
 }
 export function readSession(req: VercelRequest): Session | null {
   const raw = cookieMap(req)[COOKIE_NAME];
@@ -105,9 +110,8 @@ export async function requireDashboardAccess(req: VercelRequest, res: VercelResp
     .filter((role) => roleIds.has(role.id))
     .reduce((value, role) => value | BigInt(role.permissions), 0n);
   const owner = guild.owner_id === session.userId;
-  const administrator = (permissions & 8n) === 8n;
-  const manageGuild = (permissions & 32n) === 32n;
-  if (!owner && !administrator && !manageGuild) {
+  const allowed = owner || (permissions & 8n) === 8n || (permissions & 32n) === 32n;
+  if (!allowed) {
     res.status(403).json({ error: "You need Manage Server or Administrator permission in this server." });
     return null;
   }
