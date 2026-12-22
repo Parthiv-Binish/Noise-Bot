@@ -5,6 +5,19 @@ const manageMessages = PermissionFlagsBits.ManageMessages;
 
 export const commandDefinitions = [
   new SlashCommandBuilder()
+    .setName("automod")
+    .setDescription("Manage Noise Bot automatic moderation.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addSubcommand((s) => s.setName("enable").setDescription("Enable automatic moderation."))
+    .addSubcommand((s) => s.setName("disable").setDescription("Disable automatic moderation."))
+    .addSubcommand((s) => s.setName("add-word").setDescription("Add a blocked word or phrase.")
+      .addStringOption((o) => o.setName("word").setDescription("Word or phrase to block").setRequired(true).setMaxLength(80)))
+    .addSubcommand((s) => s.setName("remove-word").setDescription("Remove a blocked word or phrase.")
+      .addStringOption((o) => o.setName("word").setDescription("Exact word or phrase to remove").setRequired(true).setMaxLength(80)))
+    .addSubcommand((s) => s.setName("list-words").setDescription("Show the current blocked words."))
+    .addSubcommand((s) => s.setName("status").setDescription("Show automatic moderation status.")),
+
+  new SlashCommandBuilder()
     .setName("ping")
     .setDescription("Check Noise Bot response."),
   new SlashCommandBuilder()
