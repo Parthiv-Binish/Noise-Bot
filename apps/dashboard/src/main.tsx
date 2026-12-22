@@ -163,7 +163,7 @@ function App() {
       {tab === "channels" && <div className="action-panel"><div className="section-head"><div><h2>Channels and voice rooms</h2><p>Create text, announcement, category and voice channels.</p></div></div><div className="action-grid"><label>Channel name<input className="form-input" value={channelName} onChange={e=>setChannelName(e.target.value)} placeholder="general or gaming-room"/></label><label>Channel type<select className="form-input" value={channelKind} onChange={e=>setChannelKind(e.target.value as typeof channelKind)}><option value="text">Text</option><option value="announcement">Announcement</option><option value="voice">Voice</option><option value="category">Category</option></select></label><label>Category (optional)<select className="form-input" id="parent-category"><option value="">No category</option>{channels.filter(c=>c.type===4).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>{channelKind==="voice"&&<label>Voice user limit<input className="form-input" type="number" min="0" max="99" value={voiceLimit} onChange={e=>setVoiceLimit(e.target.value)}/></label>}</div><button className="action-submit" disabled={busy||!channelName.trim()} onClick={()=>{const parent=(document.getElementById("parent-category") as HTMLSelectElement|null)?.value;void runServerAction({action:"create-channel",name:channelName,kind:channelKind,parentId:parent||undefined,userLimit:Number(voiceLimit)});}}>Create channel</button><h2>Current channels</h2><div className="table-wrap"><table><thead><tr><th>Channel</th><th>Type</th><th>ID</th></tr></thead><tbody>{channels.map(c=><tr key={c.id}><td>{c.name}</td><td>{({0:"Text",2:"Voice",4:"Category",5:"Announcement"} as Record<number,string>)[c.type]??"Other"}</td><td>{c.id}</td></tr>)}</tbody></table></div>{serverMessage&&<div className="action-success">{serverMessage}</div>}</div>}
       {tab === "automod" && <AutomationPanel channels={channels} roles={roles} mode="automod"/>}
       {tab === "scheduled" && <AutomationPanel channels={channels} roles={roles} mode="scheduled"/>}
-      {tab === "members" && <><ToolsPanel channels={channels}/>{actionPanel}</>}
+      {tab === "members" && <><MemberDirectory roles={roles} onUseMember={(id)=>{setTargetId(id);setMemberId(id);}}/><ToolsPanel channels={channels}/>{actionPanel}</>}
       {tab === "settings" && <div className="action-panel"><div className="section-head"><div><h2>System configuration</h2><p>Credentials remain server-side and must never be entered here.</p></div></div><p>Bot commands register on startup. Automated moderation requires the Message Content privileged intent in the Discord Developer Portal. Temporary voice rooms require Manage Channels and Move Members permissions. Scheduled messages require the bot to remain online at send time.</p><p>Render Free may sleep when idle, so scheduled delivery and live moderation are not guaranteed while the worker is asleep.</p></div>}
       <div className="bottom"><div><b>Noise Bot · Controlled moderation.</b><p>Every dashboard request verifies your Discord identity and server permissions.</p></div><a href="https://github.com/Parthiv-Binish/Noise-Bot" target="_blank" rel="noreferrer">Source code <ArrowUpRight/></a></div>
       <footer>NOISE BOT · COMMUNITY MANAGEMENT, WITH CONTROL.</footer>
@@ -250,6 +250,70 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
     <p className="warning">Render Free can sleep while idle. Scheduled delivery cannot be guaranteed unless the bot worker is awake at send time.</p>
   </section>;
 }
+type DirectoryMember = {
+  id:string; username:string; displayName:string; globalName:string|null; avatar:string;
+  bot:boolean; roles:string[]; joinedAt:string|null; communicationDisabledUntil:string|null;
+};
+function MemberDirectory({roles,onUseMember}:{roles:Array<{id:string;name:string;color:number;position:number}>;onUseMember:(id:string)=>void}) {
+  const [members,setMembers]=useState<DirectoryMember[]>([]);
+  const [query,setQuery]=useState("");
+  const [roleId,setRoleId]=useState("");
+  const [after,setAfter]=useState<string|null>(null);
+  const [hasMore,setHasMore]=useState(false);
+  const [page,setPage]=useState(0);
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState("");
+  const pageSize=25;
+  async function load(reset:boolean) {
+    setBusy(true);setMessage("");
+    try {
+      const cursor=reset?"":after||"";
+      const params=new URLSearchParams();
+      if(query.trim()) params.set("query",query.trim());
+      if(cursor) params.set("after",cursor);
+      const data=await api<{members:DirectoryMember[];nextAfter:string|null;hasMore:boolean}>(`/api/server/members?${params.toString()}`);
+      setMembers(current=>reset?data.members:[...current,...data.members]);
+      setAfter(data.nextAfter);
+      setHasMore(data.hasMore);
+      if(reset)setPage(0);
+    } catch(e) {
+      setMessage(e instanceof Error?e.message:"Could not load server members.");
+    } finally {setBusy(false);}
+  }
+  useEffect(()=>{void load(true);},[]);
+  const filtered=members.filter(member=>!roleId||member.roles.includes(roleId));
+  const pageCount=Math.max(1,Math.ceil(filtered.length/pageSize));
+  const visible=filtered.slice(page*pageSize,(page+1)*pageSize);
+  return <section className="action-panel">
+    <div className="section-head"><div><h2>Server members</h2><p>Live member directory from Discord. Search by display name, username or ID; filter by role.</p></div><button className="action-submit" disabled={busy} onClick={()=>void load(true)}>{busy?"Loading…":"Refresh list"}</button></div>
+    <div className="action-grid">
+      <label>Find a member<input className="form-input" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")void load(true);}} placeholder="Display name, username or Discord ID"/></label>
+      <label>Filter by role<select className="form-input" value={roleId} onChange={e=>{setRoleId(e.target.value);setPage(0);}}><option value="">All roles</option>{roles.filter(r=>r.position>0).map(role=><option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
+    </div>
+    <div className="action-footer"><span>{filtered.length.toLocaleString()} members in loaded results · Page {page+1} of {pageCount}</span><button className="action-submit" disabled={busy} onClick={()=>void load(true)}>Search directory</button></div>
+    {message&&<div className="warning">{message}</div>}
+    <div className="directory-list">
+      {visible.map(member=><article className="directory-member" key={member.id}>
+        <img className="directory-avatar" src={member.avatar} alt="" loading="lazy"/>
+        <div className="directory-main">
+          <div className="directory-name"><b>{member.displayName}</b>{member.bot&&<span className="type">BOT</span>}{member.communicationDisabledUntil&&<span className="type">TIMED OUT</span>}</div>
+          <small>@{member.username} · {member.id}</small>
+          <div className="directory-roles">{member.roles.map(id=>roles.find(role=>role.id===id)).filter(Boolean).map(role=><span key={role!.id}>{role!.name}</span>)}</div>
+          <small>{member.joinedAt?"Joined "+new Date(member.joinedAt).toLocaleDateString():"Join date unavailable"}</small>
+        </div>
+        <button className="text-button" onClick={()=>onUseMember(member.id)}>Manage member</button>
+      </article>)}
+      {!visible.length&&<div className="empty">No members match these filters in the loaded results.</div>}
+    </div>
+    <div className="action-footer">
+      <button className="text-button" disabled={page===0} onClick={()=>setPage(p=>Math.max(0,p-1))}>Previous</button>
+      <button className="text-button" disabled={page+1>=pageCount} onClick={()=>setPage(p=>Math.min(pageCount-1,p+1))}>Next</button>
+      {hasMore&&<button className="action-submit" disabled={busy} onClick={()=>void load(false)}>{busy?"Loading…":"Load next 1,000 members"}</button>}
+    </div>
+    <p className="warning">If Discord returns an intent/permission error, enable Server Members Intent in the Discord Developer Portal and restart the bot. Large servers load in batches; search is applied to each fetched batch.</p>
+  </section>;
+}
+
 function ToolsPanel({channels}:{channels:Array<{id:string;name:string;type:number}>}) {
   const [query,setQuery]=useState("");
   const [members,setMembers]=useState<Array<{id:string;username:string;globalName:string|null;bot:boolean}>>([]);
