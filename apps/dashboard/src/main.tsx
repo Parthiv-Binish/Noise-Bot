@@ -177,10 +177,11 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
   const [lobby, setLobby] = useState("");
   const [category, setCategory] = useState("");
   const [selfRoleIds, setSelfRoleIds] = useState<string[]>([]);
-  const [schedules, setSchedules] = useState<Array<{id:string;channelId:string;content:string;sendAt:string}>>([]);
+  const [schedules, setSchedules] = useState<Array<{id:string;channelId:string;content:string;sendAt:string;repeatEveryMinutes:number|null}>>([]);
   const [channelId, setChannelId] = useState("");
   const [content, setContent] = useState("");
   const [sendAt, setSendAt] = useState("");
+  const [repeatEveryMinutes, setRepeatEveryMinutes] = useState("0");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   async function load() {
@@ -202,7 +203,7 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
   }
   async function schedulePost() {
     setBusy(true);setMessage("");
-    try { await api("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"schedule",channelId,content,sendAt:new Date(sendAt).toISOString()})}); setContent("");setSendAt("");await load();setMessage("Announcement scheduled."); }
+    try { await api("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"schedule",channelId,content,sendAt:new Date(sendAt).toISOString(),repeatEveryMinutes:repeatEveryMinutes==="0"?null:Number(repeatEveryMinutes)})}); setContent("");setSendAt("");await load();setMessage("Announcement scheduled."); }
     catch(e){setMessage(e instanceof Error?e.message:"Could not schedule message.");} finally{setBusy(false);}
   }
   async function cancel(id:string) {
@@ -239,12 +240,13 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
     <div className="action-grid">
       <label>Destination channel<select className="form-input" value={channelId} onChange={e=>setChannelId(e.target.value)}>{channels.filter(c=>c.type===0||c.type===5).map(c=><option key={c.id} value={c.id}>#{c.name}</option>)}</select></label>
       <label>Send at (your local time)<input className="form-input" type="datetime-local" value={sendAt} onChange={e=>setSendAt(e.target.value)}/></label>
+      <label>Repeat<select className="form-input" value={repeatEveryMinutes} onChange={e=>setRepeatEveryMinutes(e.target.value)}><option value="0">Do not repeat</option><option value="60">Every hour</option><option value="1440">Every day</option><option value="10080">Every week</option></select></label>
     </div>
     <label>Message<textarea className="form-input" rows={5} maxLength={2000} value={content} onChange={e=>setContent(e.target.value)}/></label>
     <button className="action-submit" disabled={busy||!channelId||!content.trim()||!sendAt||new Date(sendAt).getTime()<Date.now()+60000} onClick={()=>void schedulePost()}>{busy?"Saving…":"Schedule announcement"}</button>
     {message&&<div className="action-success">{message}</div>}
     <h2>Pending scheduled posts</h2>
-    <div className="table-wrap"><table><thead><tr><th>Channel</th><th>Message</th><th>Scheduled time</th><th></th></tr></thead><tbody>{schedules.map(job=><tr key={job.id}><td>{channels.find(c=>c.id===job.channelId)?.name??job.channelId}</td><td>{job.content}</td><td>{new Date(job.sendAt).toLocaleString()}</td><td><button className="text-button" disabled={busy} onClick={()=>void cancel(job.id)}>Cancel</button></td></tr>)}{!schedules.length&&<EmptyRow text="No scheduled messages."/>}</tbody></table></div>
+    <div className="table-wrap"><table><thead><tr><th>Channel</th><th>Message</th><th>Scheduled time</th><th>Repeat</th><th></th></tr></thead><tbody>{schedules.map(job=><tr key={job.id}><td>{channels.find(c=>c.id===job.channelId)?.name??job.channelId}</td><td>{job.content}</td><td>{new Date(job.sendAt).toLocaleString()}</td><td>{job.repeatEveryMinutes===60?"Hourly":job.repeatEveryMinutes===1440?"Daily":job.repeatEveryMinutes===10080?"Weekly":"Once"}</td><td><button className="text-button" disabled={busy} onClick={()=>void cancel(job.id)}>Cancel</button></td></tr>)}{!schedules.length&&<EmptyRow text="No scheduled messages."/>}</tbody></table></div>
     <p className="warning">Render Free can sleep while idle. Scheduled delivery cannot be guaranteed unless the bot worker is awake at send time.</p>
   </section>;
 }
