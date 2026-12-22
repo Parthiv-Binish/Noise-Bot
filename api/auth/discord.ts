@@ -43,7 +43,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const member = await memberResponse.json() as any;
     const roles = await rolesResponse.json() as any[];
     const ids = new Set<string>(member.roles ?? []);
-    const permissions = roles.filter((role) => ids.has(role.id)).reduce((value, role) => value | BigInt(role.permissions), 0n);
+    const permissions = roles.filter((role) => role.id === guild.id || ids.has(role.id)).reduce((value, role) => value | BigInt(role.permissions), 0n);
     if (guild.owner_id !== user.id && (permissions & 8n) !== 8n && (permissions & 32n) !== 32n) return res.status(403).send("Access denied. You need Manage Server or Administrator permission.");
     issueSession(res, { userId: user.id, username: user.global_name || user.username, avatar: user.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png` : null });
     return res.redirect(302, appUrl());
