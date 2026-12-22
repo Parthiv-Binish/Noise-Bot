@@ -9,7 +9,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!access) return;
     const databaseUrl = process.env.DATABASE_URL;
     if (!databaseUrl) return res.status(503).json({ error: "Database is not configured yet." });
-    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+    const requestedLimit = Number.parseInt(String(req.query.limit ?? "20"), 10);
+    const limit = Number.isFinite(requestedLimit) ? Math.min(50, Math.max(1, requestedLimit)) : 20;
     const sql = neon(databaseUrl);
     const rows = await sql`SELECT id, "actorId", action, "targetId", metadata, "createdAt"
       FROM "AuditEvent"
