@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Activity, ShieldCheck, Users, MessageSquare, Settings, ArrowUpRight, Terminal, LockKeyhole, LogOut, RefreshCw, Hash, ScrollText, Server, ChevronRight } from "lucide-react";
 import "./style.css";
@@ -103,5 +104,5 @@ function CaseTable({ cases }: { cases: Case[] }) {
   return <div className="table-wrap"><table><thead><tr><th>Case</th><th>Action</th><th>Member ID</th><th>Reason</th><th>Date</th></tr></thead><tbody>{cases.map(item => <tr key={item.id}><td>#{item.caseNumber}</td><td><span className="type">{item.type}</span></td><td>{item.targetId}</td><td className="reason">{item.reason}</td><td>{new Date(item.createdAt).toLocaleString()}</td></tr>)}{!cases.length && <EmptyRow text="No moderation records found. Connect the database to display case history."/>}</tbody></table></div>;
 }
 function EmptyRow({ text }: { text: string }) { return <tr><td colSpan={5} className="empty">{text}</td></tr>; }
-function Placeholder({ icon, title, description }: { icon: React.ReactNode; title: string; description: string }) { return <div className="placeholder">{icon}<h2>{title}</h2><p>{description}</p></div>; }
+function Placeholder({ icon, title, description }: { icon: ReactNode; title: string; description: string }) { return <div className="placeholder">{icon}<h2>{title}</h2><p>{description}</p></div>; }
 createRoot(document.getElementById("root")!).render(<React.StrictMode><App/></React.StrictMode>);
