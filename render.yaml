@@ -1,0 +1,17 @@
+services:
+  - type: worker
+    name: noise-bot-worker
+    runtime: docker
+    region: singapore
+    plan: starter
+    branch: feature/production-foundation
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
