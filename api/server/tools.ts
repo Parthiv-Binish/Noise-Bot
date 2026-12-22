@@ -15,7 +15,12 @@ function can(access: any, permission: bigint) {
     .reduce((n: bigint, r: any) => n | BigInt(r.permissions), 0n);
   return (value & 8n) === 8n || (value & permission) === permission;
 }
-async function discord(path: string, token: string, method = "GET", body?: unknown) {
+
+function highestRolePosition(member: any, roles: any[]) {
+  const ids = new Set<string>(member.roles ?? []);
+  return roles.filter((role) => ids.has(role.id)).reduce((highest, role) => Math.max(highest, Number(role.position) || 0), 0);
+}
+\nasync function discord(path: string, token: string, method = "GET", body?: unknown) {
   return fetch("https://discord.com/api/v10" + path, {
     method, headers: { Authorization: "Bot " + token, ...(body ? { "Content-Type": "application/json" } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {})
@@ -125,6 +130,69 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       await db`INSERT INTO "AuditEvent" ("id", "guildId", "actorId", action, "targetId", metadata) VALUES (${crypto.randomUUID()}, ${access.guildId}, ${access.session.userId}, 'DASHBOARD_PURGE_USER', ${userId}, ${JSON.stringify({ scanned, matched, deleted, failed, skipped, scanLimit })}::jsonb)`;
       return res.status(200).json({ scanned, matched, deleted, failed, skipped, scanLimitReached: scanned >= scanLimit });
+    }
+
+    if (body.action === "message-action") {
+      const channelId = String(body.channelId ?? "");
+      const messageId = String(body.messageId ?? "");
+      const action = String(body.operation ?? "");
+      if (!ID.test(channelId) || !ID.test(messageId) || !["delete", "edit"].includes(action)) return fail(res, 400, "Valid channel, message and operation are required.");
+      if (action === "delete" && !can(access, 8192n)) return fail(res, 403, "Manage Messages permission is required to delete a message.");
+      const channelResponse = await discord(`/channels/${channelId}`, config.botToken);
+      if (!channelResponse.ok) return fail(res, 404, "Channel was not found or is inaccessible.");
+      const channelInfo = await channelResponse.json() as any;
+      if (channelInfo.guild_id !== access.guildId || ![0, 5].includes(channelInfo.type)) return fail(res, 400, "Choose a text channel in this server.");
+      const messageResponse = await discord(`/channels/${channelId}/messages/${messageId}`, config.botToken);
+      if (!messageResponse.ok) return fail(res, 404, "Message was not found or is inaccessible.");
+      const messageInfo = await messageResponse.json() as any;
+      if (action === "edit") {
+        const content = String(body.content ?? "").trim();
+        if (messageInfo.author?.id !== config.clientId) return fail(res, 403, "For safety, the dashboard can edit only messages sent by Noise Bot.");
+        if (!content || content.length > 2000) return fail(res, 400, "Message content must contain 1–2,000 characters.");
+        const edited = await discord(`/channels/${channelId}/messages/${messageId}`, config.botToken, "PATCH", { content, allowed_mentions: { parse: [] } });
+        if (!edited.ok) return fail(res, 502, "Discord rejected the message edit.");
+      } else {
+        const deleted = await discord(`/channels/${channelId}/messages/${messageId}`, config.botToken, "DELETE");
+        if (!deleted.ok) return fail(res, deleted.status === 403 ? 403 : 502, "Discord rejected the message deletion.");
+      }
+      await db`INSERT INTO "AuditEvent" ("id", "guildId", "actorId", action, "targetId", metadata) VALUES (${crypto.randomUUID()}, ${access.guildId}, ${access.session.userId}, ${action === "delete" ? "DASHBOARD_DELETE_MESSAGE" : "DASHBOARD_EDIT_MESSAGE"}, ${messageInfo.author?.id ?? null}, ${JSON.stringify({ channelId, messageId })}::jsonb)`;
+      return res.status(200).json({ success: true, operation: action });
+    }
+    if (body.action === "bulk-moderate") {
+      const action = String(body.operation ?? "");
+      const ids = Array.isArray(body.userIds) ? [...new Set(body.userIds.map((v: unknown) => String(v)))].slice(0, 10) : [];
+      const reason = String(body.reason ?? "").trim();
+      const minutes = Number(body.minutes ?? 60);
+      if (!["timeout", "kick", "ban"].includes(action) || !ids.length || ids.some((id: string) => !ID.test(id)) || !reason || reason.length > 500) return fail(res, 400, "Choose 1–10 valid members, an action and a reason.");
+      if (action === "timeout" && (!Number.isInteger(minutes) || minutes < 1 || minutes > 40320)) return fail(res, 400, "Timeout must be between 1 and 40,320 minutes.");
+      const required = action === "timeout" ? (1n << 40n) : action === "kick" ? 2n : 4n;
+      if (!can(access, required)) return fail(res, 403, "Your Discord role does not have permission for this bulk action.");
+      const actorPosition = highestRolePosition(access.member, access.roles);
+      const outcomes: Array<{userId:string;status:"success"|"skipped"|"failed";reason?:string}> = [];
+      for (const userId of ids) {
+        try {
+          if (userId === access.session.userId || userId === access.guild.owner_id) {
+            outcomes.push({ userId, status:"skipped", reason:"Self or server owner" }); continue;
+          }
+          const targetResponse = await discord(`/guilds/${access.guildId}/members/${userId}`, config.botToken);
+          if (!targetResponse.ok) { outcomes.push({ userId, status:"skipped", reason:"Member not found" }); continue; }
+          const target = await targetResponse.json() as any;
+          if (target.user?.bot || highestRolePosition(target, access.roles) >= actorPosition && access.guild.owner_id !== access.session.userId) {
+            outcomes.push({ userId, status:"skipped", reason:"Bot account or role hierarchy" }); continue;
+          }
+          let result: Response;
+          if (action === "timeout") result = await discord(`/guilds/${access.guildId}/members/${userId}`, config.botToken, "PATCH", { communication_disabled_until: new Date(Date.now()+minutes*60000).toISOString() });
+          else if (action === "kick") result = await discord(`/guilds/${access.guildId}/members/${userId}`, config.botToken, "DELETE");
+          else result = await discord(`/guilds/${access.guildId}/bans/${userId}`, config.botToken, "PUT", { delete_message_seconds: 0 });
+          if (!result.ok) { outcomes.push({ userId, status:"failed", reason: "Discord rejected the action; check bot permissions and hierarchy" }); continue; }
+          const type = action.toUpperCase();
+          const metadata = JSON.stringify({ source:"dashboard-bulk", ...(action==="timeout"?{minutes}:{} ) });
+          await db`INSERT INTO "ModerationCase" ("id", "guildId", "targetId", "moderatorId", "type", "reason", "metadata") VALUES (${crypto.randomUUID()}, ${access.guildId}, ${userId}, ${access.session.userId}, ${type}, ${reason}, ${metadata}::jsonb)`;
+          await db`INSERT INTO "AuditEvent" ("id", "guildId", "actorId", action, "targetId", metadata) VALUES (${crypto.randomUUID()}, ${access.guildId}, ${access.session.userId}, ${"BULK_"+type}, ${userId}, ${metadata}::jsonb)`;
+          outcomes.push({ userId, status:"success" });
+        } catch { outcomes.push({ userId, status:"failed", reason:"Request failed" }); }
+      }
+      return res.status(200).json({ success:true, outcomes });
     }
     return fail(res, 400, "Unsupported server tools action.");
   } catch (error) {
