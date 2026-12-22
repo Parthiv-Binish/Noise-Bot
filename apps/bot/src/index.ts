@@ -20,9 +20,7 @@ if (!token) throw new Error("DISCORD_TOKEN is required");
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMembers,
-    GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.MessageContent
+    GatewayIntentBits.GuildMessages
   ]
 });
 const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;
