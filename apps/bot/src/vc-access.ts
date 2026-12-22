@@ -1,4 +1,4 @@
-import { ChannelType, PermissionFlagsBits, type ChatInputCommandInteraction, type Client, type VoiceChannel, type Guild } from "discord.js";
+import { ChannelType, EmbedBuilder, PermissionFlagsBits, type ChatInputCommandInteraction, type Client, type VoiceChannel, type Guild } from "discord.js";
 import { PrismaClient, Prisma } from "@prisma/client";
 
 const db = new PrismaClient();
@@ -6,6 +6,29 @@ const ACTIVE = "VC_ACCESS_ACTIVE";
 const DONE = "VC_ACCESS_ENDED";
 const CONNECT = PermissionFlagsBits.Connect;
 let busy = false;
+
+async function logVcAction(guild: Guild, actorId: string, action: string, details: string, targetId?: string) {
+  const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[\\uFE0E\\uFE0F]/g, "").replace(/[^a-z0-9]+/g, "");
+  const expected = normalize("🛠〢ᴍᴏᴅꜱ-logs");
+  const channels = await guild.channels.fetch().catch(() => null);
+  const candidates = channels ? [...channels.values()] : [...guild.channels.cache.values()];
+  const channel = candidates.find((item) => item && item.isTextBased() && "send" in item && (
+    normalize(item.name) === expected ||
+    (normalize(item.name).includes("mods") && normalize(item.name).includes("logs")) ||
+    (normalize(item.name).includes("mod") && normalize(item.name).includes("logs"))
+  ));
+  if (!channel || !channel.isTextBased() || !("send" in channel)) {
+    console.error("VC action log channel not found in guild", guild.id);
+    return;
+  }
+  const embed = new EmbedBuilder().setColor(0x5865F2).setTitle("Noise Bot · " + action.replaceAll("_", " "))
+    .setDescription(details.slice(0, 4000))
+    .addFields(
+      { name: "Performed by", value: actorId === guild.client.user?.id ? "Noise Bot (automatic)" : "<@!" + actorId + ">", inline: true },
+      ...(targetId ? [{ name: "Target", value: "<@!" + targetId + ">", inline: true }] : [])
+    ).setTimestamp();
+  await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+}
 
 async function finish(guild: Guild, id: string, channelId: string, memberId: string, actorId: string) {
   const channel = await guild.channels.fetch(channelId).catch(() => null);
@@ -21,6 +44,8 @@ async function finish(guild: Guild, id: string, channelId: string, memberId: str
     if (member?.voice.channelId === channelId) await member.voice.disconnect("Temporary VC access ended");
   }
   await db.auditEvent.update({ where: { id }, data: { action: DONE } });
+  await logVcAction(guild, actorId, "VC_ACCESS_ENDED", "Temporary access to <#" + channelId + "> was removed or expired.", memberId)
+    .catch((error) => console.error("VC access end log failed", error));
 }
 
 export async function expireVcAccess(client: Client) {
@@ -75,5 +100,7 @@ export async function handleVcAccess(i: ChatInputCommandInteraction, client: Cli
   const lease = await db.auditEvent.create({ data: { guildId: guild.id, actorId: i.user.id, targetId: member.id, action: ACTIVE, metadata: { channelId: vc.id, expiresAt } as Prisma.InputJsonObject } });
   try { await vc.permissionOverwrites.edit(member.id, { Connect: true, ViewChannel: true }, { reason: "Temporary VC access" }); }
   catch (e) { await db.auditEvent.update({ where: { id: lease.id }, data: { action: DONE } }); throw e; }
+  await logVcAction(guild, i.user.id, "VC_ACCESS_GRANTED", "Granted temporary access to <#" + vc.id + "> for " + minutes + " minutes; expires <t:" + Math.floor(expiresAt / 1000) + ":F>.", member.id)
+    .catch((error) => console.error("VC access grant log failed", error));
   await i.editReply({ content: `Granted <@${member.id}> access to <#${vc.id}> until <t:${Math.floor(expiresAt / 1000)}:R>.`, allowedMentions: { parse: [] } });
 }
