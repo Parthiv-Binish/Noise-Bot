@@ -25,6 +25,13 @@ function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [dataWarning, setDataWarning] = useState("");
+  const [targetId, setTargetId] = useState("");
+  const [actionType, setActionType] = useState<"warn" | "timeout" | "kick" | "ban">("warn");
+  const [actionReason, setActionReason] = useState("");
+  const [actionMinutes, setActionMinutes] = useState("60");
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionMessage, setActionMessage] = useState("");
+
 
   async function load() {
     setRefreshing(true);
@@ -60,6 +67,25 @@ function App() {
     await api("/api/auth/logout", { method: "POST" });
     setUser(null); setGuild(null); setCases([]); setAudit([]);
   }
+  async function submitModeration() {
+    setActionMessage("");
+    if (!window.confirm(`Confirm ${actionType.toUpperCase()} for Discord user ${targetId}?`)) return;
+    setActionBusy(true);
+    try {
+      const result = await api<{ success: boolean; action: string; caseNumber: number | null }>("/api/moderation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetId, action: actionType, reason: actionReason, minutes: Number(actionMinutes) })
+      });
+      setActionMessage(`${result.action} completed · Case #${result.caseNumber ?? "—"}`);
+      setActionReason("");
+      await load();
+    } catch (e) {
+      setActionMessage(e instanceof Error ? e.message : "Moderation action failed.");
+    } finally {
+      setActionBusy(false);
+    }
+  }
   const nav = [
     { id: "overview", label: "Overview", icon: Activity },
     { id: "moderation", label: "Moderation", icon: ShieldCheck },
@@ -67,6 +93,17 @@ function App() {
     { id: "members", label: "Members", icon: Users },
     { id: "settings", label: "Configuration", icon: Settings }
   ];
+  const actionPanel = <section className="action-panel">
+    <div className="section-head"><div><h2>Take moderation action</h2><p>Actions are permission-checked, confirmed and written to the case history.</p></div></div>
+    <div className="action-grid">
+      <label>Discord user ID<input className="form-input" value={targetId} onChange={e => setTargetId(e.target.value)} placeholder="Enter the member's Discord ID"/></label>
+      <label>Action<select className="form-input" value={actionType} onChange={e => setActionType(e.target.value as typeof actionType)}><option value="warn">Warn</option><option value="timeout">Timeout</option><option value="kick">Kick</option><option value="ban">Ban</option></select></label>
+      {actionType === "timeout" && <label>Duration (minutes)<input className="form-input" type="number" min="1" max="40320" value={actionMinutes} onChange={e => setActionMinutes(e.target.value)}/></label>}
+      <label className="action-reason">Reason<textarea className="form-input" rows={3} maxLength={500} value={actionReason} onChange={e => setActionReason(e.target.value)} placeholder="Explain why this action is being taken."/></label>
+    </div>
+    <div className="action-footer"><span>Permanent actions cannot be undone from this dashboard.</span><button className="action-submit" onClick={() => void submitModeration()} disabled={actionBusy || !/^\\d{17,20}$/.test(targetId.trim()) || !actionReason.trim() || (actionType === "timeout" && (!Number.isInteger(Number(actionMinutes)) || Number(actionMinutes) < 1 || Number(actionMinutes) > 40320))}>{actionBusy ? "Processing…" : "Confirm action"}</button></div>
+    {actionMessage && <div className={actionMessage.includes("completed") ? "action-success" : "error"}>{actionMessage}</div>}
+  </section>;
   if (loading) return <main className="loading"><span className="mark">N</span><p>Connecting to Noise Bot…</p></main>;
   if (!user) return <main className="login-shell"><div className="login-card"><div className="brand"><span className="mark">N</span>NOISE<span className="muted">BOT</span></div><div className="login-art"><ShieldCheck size={42}/></div><small>COMMUNITY CONTROL CENTER</small><h1>One place to manage your server.</h1><p>Sign in with Discord. Access is limited to server owners and members with Manage Server or Administrator permission.</p>{error && <div className="error">{error}</div>}<a className="primary" href="/api/auth/discord">Continue with Discord <ChevronRight size={17}/></a><div className="login-foot"><LockKeyhole size={14}/> Secure Discord authorization · No bot token in the browser</div></div></main>;
   return <main className="shell">
@@ -92,10 +129,10 @@ function App() {
         <div className="section-head"><div><h2>Recent moderation</h2><p>Latest recorded actions in this server.</p></div><button className="text-button" onClick={() => setTab("moderation")}>View all <ArrowUpRight size={15}/></button></div>
         <CaseTable cases={cases.slice(0,5)}/>
       </>}
-      {tab === "moderation" && <><div className="section-head"><div><h2>Moderation cases</h2><p>Persistent case history from the connected database.</p></div></div><CaseTable cases={cases}/></>}
+      {tab === "moderation" && <>{actionPanel}<div className="section-head"><div><h2>Moderation cases</h2><p>Persistent case history from the connected database.</p></div></div><CaseTable cases={cases}/></>}
       {tab === "audit" && <><div className="section-head"><div><h2>Audit log</h2><p>Action metadata only. Message contents are not stored.</p></div></div><div className="table-wrap"><table><thead><tr><th>Action</th><th>Actor</th><th>Target</th><th>Time</th></tr></thead><tbody>{audit.map(event => <tr key={event.id}><td><span className="type">{event.action}</span></td><td>{event.actorId}</td><td>{event.targetId || "—"}</td><td>{new Date(event.createdAt).toLocaleString()}</td></tr>)}{!audit.length && <EmptyRow text="No audit events found or database is not connected yet."/>}</tbody></table></div></>}
-      {tab === "members" && <Placeholder icon={<Users/>} title="Member tools are next" description="The authenticated Discord connection is ready. Member search, role management and quarantine actions will be added with per-action permission checks."/>}
-      {tab === "settings" && <Placeholder icon={<Settings/>} title="Configuration" description="Bot configuration controls are not enabled yet. This page stays read-only until secure server-side write actions are implemented."/>}
+      {tab === "members" && <>{actionPanel}<div className="placeholder"><Users/><h2>Member moderation</h2><p>Use a Discord user ID to warn, timeout, kick or ban a member. Enable Developer Mode in Discord and use Copy User ID.</p></div></>}
+      {tab === "settings" && <div className="placeholder"><Settings/><h2>Noise Bot configuration</h2><p>Bot commands are registered automatically on startup. Discord OAuth and database credentials remain server-side. Manage secrets in Vercel and Render environment settings; never place them in browser code.</p></div>}
       <div className="bottom"><div><b>Noise Bot · Controlled moderation.</b><p>Every dashboard request verifies your Discord identity and server permissions.</p></div><a href="https://github.com/Parthiv-Binish/Noise-Bot" target="_blank" rel="noreferrer">Source code <ArrowUpRight/></a></div>
       <footer>NOISE BOT · COMMUNITY MANAGEMENT, WITH CONTROL.</footer>
     </section>
