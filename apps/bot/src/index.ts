@@ -130,6 +130,29 @@ const spamWindows = new Map<string, number[]>();
 const repeatedMessages = new Map<string, { value: string; count: number; timestamp: number }>();
 const temporaryVoiceChannels = new Set<string>();
 
+const xpCooldown = new Map<string, number>();
+client.on(Events.MessageCreate, async (message) => {
+  if (!message.guild || message.author.bot || message.webhookId || message.content.trim().length < 2) return;
+  const key = message.guild.id + ":" + message.author.id;
+  const now = Date.now();
+  if ((xpCooldown.get(key) ?? 0) > now) return;
+  xpCooldown.set(key, now + 60_000);
+  try {
+    const gained = 10 + Math.floor(Math.random() * 6);
+    const profile = await prisma.xpProfile.upsert({
+      where: { guildId_userId: { guildId: message.guild.id, userId: message.author.id } },
+      create: { guildId: message.guild.id, userId: message.author.id, xp: gained, messages: 1 },
+      update: { xp: { increment: gained }, messages: { increment: 1 } }
+    });
+    const level = Math.floor(Math.sqrt(profile.xp / 100));
+    if (level > profile.level) {
+      await prisma.xpProfile.update({ where: { id: profile.id }, data: { level } });
+      await message.channel.send({ content: "🎉 <@" + message.author.id + "> reached **Level " + level + "**! Keep it up.", allowedMentions: { users: [message.author.id] } }).catch(() => undefined);
+    }
+    if (xpCooldown.size > 20_000) for (const [entry, until] of xpCooldown) if (until < now) xpCooldown.delete(entry);
+  } catch (error) { console.error("XP tracking failed", error); }
+});
+
 client.on(Events.MessageCreate, async (message) => {
   if (!message.guild || message.author.bot || message.webhookId) return;
   try {
@@ -400,10 +423,101 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
     return;
   }
+  if (interaction.isButton() && interaction.customId.startsWith("ticket-close:")) {
+    const itemId = interaction.customId.slice("ticket-close:".length);
+    try {
+      const ticket = await prisma.communityItem.findFirst({ where: { id: itemId, guildId: guild.id, kind: "TICKET", status: "OPEN" } });
+      if (!ticket || ticket.channelId !== interaction.channelId) { await interaction.reply({ content: "This ticket is already closed or unavailable.", ephemeral: true }); return; }
+      if (ticket.creatorId !== interaction.user.id && !hasPermission(interaction, PermissionFlagsBits.ManageChannels)) { await interaction.reply({ content: "Only the ticket creator or a moderator can close this ticket.", ephemeral: true }); return; }
+      await prisma.communityItem.update({ where: { id: ticket.id }, data: { status: "CLOSED" } });
+      const channel = await guild.channels.fetch(interaction.channelId);
+      if (channel && channel.type === ChannelType.GuildText) {
+        await channel.permissionOverwrites.edit(ticket.creatorId, { SendMessages: false }).catch(() => undefined);
+        await channel.setName(("closed-" + channel.name).slice(0, 100)).catch(() => undefined);
+      }
+      await interaction.reply({ content: "Ticket closed. Staff can still review its history.", ephemeral: true });
+      await sendBotActionLog(guild, "TICKET_CLOSED", interaction.user.id, "Ticket closed: " + ticket.title, ticket.creatorId).catch(() => undefined);
+    } catch (error) { console.error("Ticket close failed", error); if (!interaction.replied) await interaction.reply({ content: "Could not close this ticket.", ephemeral: true }).catch(() => undefined); }
+    return;
+  }
+  if (interaction.isButton() && interaction.customId.startsWith("poll:")) {
+    const [, itemId, choice] = interaction.customId.split(":");
+    if (!itemId || !choice) return;
+    try {
+      const poll = await prisma.communityItem.findFirst({ where: { id: itemId, guildId: guild.id, kind: "POLL", status: "OPEN" } });
+      if (!poll) { await interaction.reply({ content: "This poll is closed or unavailable.", ephemeral: true }); return; }
+      await prisma.communityVote.upsert({ where: { itemId_userId: { itemId, userId: interaction.user.id } }, create: { itemId, userId: interaction.user.id, choice }, update: { choice } });
+      await interaction.reply({ content: "Vote recorded. You can change it by choosing another option.", ephemeral: true });
+    } catch (error) { console.error("Poll vote failed", error); if (!interaction.replied) await interaction.reply({ content: "Could not record your vote.", ephemeral: true }).catch(() => undefined); }
+    return;
+  }
   if (!interaction.isChatInputCommand()) return;
   const actorId = interaction.user.id;
 
   try {
+    if (interaction.commandName === "ticket") {
+      const sub = interaction.options.getSubcommand();
+      if (sub === "open") {
+        await interaction.deferReply({ ephemeral: true });
+        const subject = interaction.options.getString("subject", true).trim();
+        const details = interaction.options.getString("details", true).trim();
+        const supportRoleId = process.env.TICKET_SUPPORT_ROLE_ID;
+        const supportRole = supportRoleId ? await guild.roles.fetch(supportRoleId).catch(() => null) : null;
+        const safeName = subject.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 35) || "support";
+        const channel = await guild.channels.create({
+          name: "ticket-" + safeName, type: ChannelType.GuildText,
+          permissionOverwrites: [
+            { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
+            { id: interaction.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles] },
+            { id: client.user!.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageChannels] },
+            ...(supportRole ? [{ id: supportRole.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }] : [])
+          ], reason: "Support ticket opened by " + interaction.user.tag
+        });
+        try {
+          const ticket = await prisma.communityItem.create({ data: { guildId: guild.id, kind: "TICKET", status: "OPEN", title: subject, content: details, creatorId: interaction.user.id, channelId: channel.id } });
+          const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("ticket-close:" + ticket.id).setLabel("Close ticket").setStyle(ButtonStyle.Danger));
+          await channel.send({ content: "<@" + interaction.user.id + "> " + (supportRole ? "<@&" + supportRole.id + ">" : "Support team") + "\\n**" + subject + "**\\n" + details, components: [row], allowedMentions: { users: [interaction.user.id], roles: supportRole ? [supportRole.id] : [] } });
+          await sendBotActionLog(guild, "TICKET_OPENED", interaction.user.id, "Ticket created: <#" + channel.id + "> · " + subject, interaction.user.id).catch(() => undefined);
+          await interaction.editReply("Your private support ticket is ready: <#" + channel.id + ">.");
+        } catch (error) { await channel.delete("Ticket setup failed").catch(() => undefined); throw error; }
+      } else {
+        const ticket = await prisma.communityItem.findFirst({ where: { guildId: guild.id, channelId: interaction.channelId, kind: "TICKET", status: "OPEN" } });
+        if (!ticket) { await interaction.reply({ content: "This channel is not an open Noise ticket.", ephemeral: true }); return; }
+        if (ticket.creatorId !== interaction.user.id && !hasPermission(interaction, PermissionFlagsBits.ManageChannels)) { await interaction.reply({ content: "Only the ticket creator or a moderator can close this ticket.", ephemeral: true }); return; }
+        await prisma.communityItem.update({ where: { id: ticket.id }, data: { status: "CLOSED" } });
+        const channel = await guild.channels.fetch(interaction.channelId);
+        if (channel && channel.type === ChannelType.GuildText) { await channel.permissionOverwrites.edit(ticket.creatorId, { SendMessages: false }).catch(() => undefined); await channel.setName(("closed-" + channel.name).slice(0, 100)).catch(() => undefined); }
+        await interaction.reply("Ticket closed.");
+        await sendBotActionLog(guild, "TICKET_CLOSED", interaction.user.id, "Ticket closed: " + ticket.title, ticket.creatorId).catch(() => undefined);
+      }
+      return;
+    }
+    if (interaction.commandName === "suggest" || interaction.commandName === "report") {
+      const isReport = interaction.commandName === "report";
+      const content = interaction.options.getString(isReport ? "details" : "suggestion", true).trim();
+      const target = isReport ? interaction.options.getUser("member") : null;
+      const item = await prisma.communityItem.create({ data: { guildId: guild.id, kind: isReport ? "REPORT" : "SUGGESTION", title: isReport ? "Member report" : "Community suggestion", content, creatorId: interaction.user.id, targetId: target?.id ?? null, metadata: { sourceChannelId: interaction.channelId } } });
+      await prisma.auditEvent.create({ data: { guildId: guild.id, actorId: interaction.user.id, targetId: target?.id ?? null, action: isReport ? "MEMBER_REPORT_SUBMITTED" : "SUGGESTION_SUBMITTED", metadata: { itemId: item.id } } }).catch(() => undefined);
+      await sendBotActionLog(guild, isReport ? "MEMBER_REPORT_SUBMITTED" : "SUGGESTION_SUBMITTED", interaction.user.id, (isReport ? "Private report" : "Suggestion") + " received · Record " + item.id, target?.id).catch(() => undefined);
+      await interaction.reply({ content: isReport ? "Your report has been sent privately to moderators." : "Your suggestion has been submitted. Thank you!", ephemeral: true });
+      return;
+    }
+    if (interaction.commandName === "poll") {
+      const question = interaction.options.getString("question", true).trim();
+      const options = [interaction.options.getString("option_a", true).trim(), interaction.options.getString("option_b", true).trim(), interaction.options.getString("option_c")?.trim()].filter((v): v is string => Boolean(v));
+      const item = await prisma.communityItem.create({ data: { guildId: guild.id, kind: "POLL", status: "OPEN", title: question, content: options.join("\\n"), creatorId: interaction.user.id, channelId: interaction.channelId, metadata: { options } } });
+      const embed = new EmbedBuilder().setColor(0x5865F2).setTitle("📊 " + question).setDescription(options.map((option, index) => String.fromCharCode(65 + index) + ". " + option).join("\\n")).setFooter({ text: "Vote below · You can change your vote" }).setTimestamp();
+      const row = new ActionRowBuilder<ButtonBuilder>().addComponents(options.map((option, index) => new ButtonBuilder().setCustomId("poll:" + item.id + ":" + String.fromCharCode(65 + index)).setLabel(option.slice(0, 80)).setStyle(ButtonStyle.Secondary)));
+      await interaction.reply({ embeds: [embed], components: [row] });
+      await sendBotActionLog(guild, "POLL_CREATED", interaction.user.id, "Poll created: " + question).catch(() => undefined);
+      return;
+    }
+    if (interaction.commandName === "leaderboard") {
+      const leaders = await prisma.xpProfile.findMany({ where: { guildId: guild.id }, orderBy: [{ xp: "desc" }, { updatedAt: "asc" }], take: 10 });
+      const lines = await Promise.all(leaders.map(async (entry, index) => { const user = await client.users.fetch(entry.userId).catch(() => null); return (index + 1) + ". " + (user?.username ?? entry.userId) + " — Level " + entry.level + " · " + entry.xp + " XP"; }));
+      await interaction.reply({ content: "**🏆 Server XP Leaderboard**\\n" + (lines.join("\\n") || "No XP earned yet. Chat to start climbing!"), ephemeral: false });
+      return;
+    }
     if (interaction.commandName === "vc-access") { await handleVcAccess(interaction, client); return; }
     if (interaction.commandName === "community") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) {
