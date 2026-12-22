@@ -1,6 +1,6 @@
 # Noise Bot
 
-Discord server management bot with moderation commands, PostgreSQL case history, and a Discord-authenticated read-only dashboard.
+Discord server management bot with moderation commands, PostgreSQL case history, and a Discord-authenticated moderation dashboard.
 
 ## Current features
 
@@ -14,7 +14,8 @@ Discord server management bot with moderation commands, PostgreSQL case history,
 - Discord OAuth2 sign-in with state validation and an HMAC-signed, HttpOnly, Secure, SameSite=Lax session cookie.
 - Each protected API request checks current guild membership and requires server owner, Manage Server, or Administrator access.
 - Live Discord server overview (member estimate, channel count, role count).
-- Read-only moderation case history and audit log backed by the same PostgreSQL database as the bot.
+- Dashboard actions for warn, timeout, kick and ban, with explicit confirmation, server-side permission and role-hierarchy checks, and audit records.
+- Moderation case history and audit log backed by the same PostgreSQL database as the bot.
 - Vercel Node API routes and React/Vite frontend.
 
 ## Repository layout
@@ -28,7 +29,7 @@ Discord server management bot with moderation commands, PostgreSQL case history,
 
 ## Local setup
 
-Requirements: Node.js 26+, npm 10+, PostgreSQL and a Discord application.
+Requirements: Node.js 22.12+, npm 10+, PostgreSQL and a Discord application.
 
 ```bash
 cp .env.example .env
@@ -47,17 +48,17 @@ The dashboard project uses the repository root:
 - Install command: `npm install`
 - Build command: `npm run build:dashboard`
 - Output directory: `apps/dashboard/dist`
-- Node.js runtime: 20.x
+- Node.js runtime: 24.x
 
 The bot is a persistent Discord Gateway worker and must run on a VPS or background worker. Do not deploy it as a serverless request handler.
 
 ## Not yet implemented
 
-- Dashboard moderation write actions (ban, kick, timeout, warn, purge).
+- Dashboard member search and role management.
 - Anti-raid detection, automated content moderation, tickets, scheduled cleanup and quarantine.
 - Live member search and role-management tools.
 
-Keep dashboard access read-only until each future write operation has a server-side permission check, CSRF protection, explicit confirmation and an audit record.
+Dashboard moderation writes require a same-origin request, action-specific Discord permissions, role-hierarchy checks, explicit confirmation and an audit record. Keep new write features behind the same controls.
 
 ## Security
 
