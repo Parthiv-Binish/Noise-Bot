@@ -251,17 +251,39 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
 function ToolsPanel({channels}:{channels:Array<{id:string;name:string;type:number}>}) {
   const [query,setQuery]=useState("");
   const [members,setMembers]=useState<Array<{id:string;username:string;globalName:string|null;bot:boolean}>>([]);
+  const [selectedIds,setSelectedIds]=useState<string[]>([]);
+  const [bulkAction,setBulkAction]=useState<"timeout"|"kick"|"ban">("timeout");
+  const [bulkReason,setBulkReason]=useState("");
+  const [bulkMinutes,setBulkMinutes]=useState("60");
+  const [bulkMessage,setBulkMessage]=useState("");
   const [userId,setUserId]=useState("");
   const [channelId,setChannelId]=useState("");
   const [after,setAfter]=useState("");
   const [before,setBefore]=useState("");
   const [scanLimit,setScanLimit]=useState("1000");
   const [message,setMessage]=useState("");
+  const [messageChannel,setMessageChannel]=useState("");
+  const [messageId,setMessageId]=useState("");
+  const [messageOperation,setMessageOperation]=useState<"delete"|"edit">("delete");
+  const [messageContent,setMessageContent]=useState("");
+  const [messageResult,setMessageResult]=useState("");
   const [busy,setBusy]=useState(false);
   async function search() {
     setBusy(true);setMessage("");
     try { const data=await api<{members:Array<{id:string;username:string;globalName:string|null;bot:boolean}>}>("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"search-members",query})});setMembers(data.members); }
     catch(e){setMessage(e instanceof Error?e.message:"Member search failed.");}finally{setBusy(false);}
+  }
+  async function runBulkModeration() {
+    if(!window.confirm(`Confirm ${bulkAction.toUpperCase()} for ${selectedIds.length} selected members? This action may be irreversible.`)) return;
+    setBusy(true);setBulkMessage("");
+    try {
+      const result=await api<{outcomes:Array<{userId:string;status:string;reason?:string}>}>("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"bulk-moderate",operation:bulkAction,userIds:selectedIds,reason:bulkReason,minutes:Number(bulkMinutes)})});
+      const ok=result.outcomes.filter(x=>x.status==="success").length;
+      const skipped=result.outcomes.filter(x=>x.status==="skipped").length;
+      const failed=result.outcomes.filter(x=>x.status==="failed").length;
+      setBulkMessage(`Bulk result · completed ${ok} · skipped ${skipped} · failed ${failed}`);
+      setSelectedIds([]);
+    } catch(e){setBulkMessage(e instanceof Error?e.message:"Bulk moderation failed.");} finally{setBusy(false);}
   }
   async function purge() {
     if(!window.confirm("Permanently delete the selected user's messages matching this filter? This cannot be undone.")) return;
@@ -272,7 +294,15 @@ function ToolsPanel({channels}:{channels:Array<{id:string;name:string;type:numbe
   return <section className="action-panel">
     <div className="section-head"><div><h2>Member search</h2><p>Find server members by username or display name.</p></div></div>
     <div className="action-grid"><label>Search members<input className="form-input" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Enter at least 2 characters"/></label><div className="align-end"><button className="action-submit" disabled={busy||query.trim().length<2} onClick={()=>void search()}>Search members</button></div></div>
-    <div className="member-results">{members.map(member=><button key={member.id} className={"member-result "+(userId===member.id?"selected":"")} onClick={()=>setUserId(member.id)}><b>{member.globalName||member.username}</b><small>{member.username} · {member.id}{member.bot?" · Bot":""}</small></button>)}</div>
+    <div className="member-results">{members.map(member=><div key={member.id} className={"member-result "+(selectedIds.includes(member.id)?"selected":"")}><label className="toggle-row"><input type="checkbox" checked={selectedIds.includes(member.id)} onChange={e=>setSelectedIds(current=>e.target.checked?[...current,member.id]:current.filter(id=>id!==member.id))}/><b>{member.globalName||member.username}</b></label><small>{member.username} · {member.id}{member.bot?" · Bot":""}</small><button className="text-button" onClick={()=>setUserId(member.id)}>Use for cleanup</button></div>)}</div>
+    <div className="divider"/><h2>Bulk moderation</h2><p className="muted-text">Select up to 10 human members from the search results. Role hierarchy and permissions are checked for every target; skipped members are reported.</p>
+    <div className="action-grid">
+      <label>Action<select className="form-input" value={bulkAction} onChange={e=>setBulkAction(e.target.value as typeof bulkAction)}><option value="timeout">Timeout</option><option value="kick">Kick</option><option value="ban">Ban</option></select></label>
+      {bulkAction==="timeout"&&<label>Duration (minutes)<input className="form-input" type="number" min="1" max="40320" value={bulkMinutes} onChange={e=>setBulkMinutes(e.target.value)}/></label>}
+      <label className="action-reason">Reason<textarea className="form-input" rows={2} maxLength={500} value={bulkReason} onChange={e=>setBulkReason(e.target.value)}/></label>
+    </div>
+    <button className="action-submit" disabled={busy||selectedIds.length===0||selectedIds.length>10||!bulkReason.trim()||(bulkAction==="timeout"&&(Number(bulkMinutes)<1||Number(bulkMinutes)>40320))} onClick={()=>void runBulkModeration()}>Apply to {selectedIds.length} selected member(s)</button>
+    {bulkMessage&&<div className="action-success">{bulkMessage}</div>}
     <div className="divider"/>
     <h2>Delete a user's messages</h2><p className="muted-text">Scans up to 5,000 recent messages. Older messages are deleted individually. Discord's API limits bulk deletion of messages older than 14 days, but individual deletion may still be attempted.</p>
     <div className="action-grid">
@@ -284,6 +314,15 @@ function ToolsPanel({channels}:{channels:Array<{id:string;name:string;type:numbe
     </div>
     <button className="action-submit" disabled={busy||!/^\d{17,20}$/.test(userId)||Number(scanLimit)<1||Number(scanLimit)>5000||Boolean(after&&before&&after>=before)} onClick={()=>void purge()}>{busy?"Working…":"Preview and delete matching messages"}</button>
     {message&&<div className="action-success">{message}</div>}
+    <div className="divider"/><h2>Message tools</h2><p className="muted-text">Delete a message in this server, or edit a message sent by Noise Bot.</p>
+    <div className="action-grid">
+      <label>Channel<select className="form-input" value={messageChannel} onChange={e=>setMessageChannel(e.target.value)}><option value="">Choose channel</option>{channels.filter(c=>c.type===0||c.type===5).map(c=><option key={c.id} value={c.id}>#{c.name}</option>)}</select></label>
+      <label>Message ID<input className="form-input" value={messageId} onChange={e=>setMessageId(e.target.value)} placeholder="Discord message ID"/></label>
+      <label>Operation<select className="form-input" value={messageOperation} onChange={e=>setMessageOperation(e.target.value as typeof messageOperation)}><option value="delete">Delete message</option><option value="edit">Edit Noise Bot message</option></select></label>
+      {messageOperation==="edit"&&<label className="action-reason">New message content<textarea className="form-input" rows={3} maxLength={2000} value={messageContent} onChange={e=>setMessageContent(e.target.value)}/></label>}
+    </div>
+    <button className="action-submit" disabled={busy||!messageChannel||!/^d{17,20}$/.test(messageId)||(messageOperation==="edit"&&!messageContent.trim())} onClick={async()=>{if(!window.confirm(messageOperation==="delete"?"Permanently delete this message?":"Edit this Noise Bot message?"))return;setBusy(true);setMessageResult("");try{await api("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"message-action",operation:messageOperation,channelId:messageChannel,messageId,content:messageContent})});setMessageResult(messageOperation==="delete"?"Message deleted.":"Noise Bot message updated.");}catch(e){setMessageResult(e instanceof Error?e.message:"Message action failed.");}finally{setBusy(false);}}}>{messageOperation==="delete"?"Delete message":"Save message edit"}</button>
+    {messageResult&&<div className="action-success">{messageResult}</div>}
   </section>;
 }
 
