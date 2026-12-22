@@ -20,7 +20,8 @@ function highestRolePosition(member: any, roles: any[]) {
   const ids = new Set<string>(member.roles ?? []);
   return roles.filter((role) => ids.has(role.id)).reduce((highest, role) => Math.max(highest, Number(role.position) || 0), 0);
 }
-\nasync function discord(path: string, token: string, method = "GET", body?: unknown) {
+
+async function discord(path: string, token: string, method = "GET", body?: unknown) {
   return fetch("https://discord.com/api/v10" + path, {
     method, headers: { Authorization: "Bot " + token, ...(body ? { "Content-Type": "application/json" } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {})
