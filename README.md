@@ -5,7 +5,8 @@ Discord server management bot with moderation commands, PostgreSQL case history,
 ## Current features
 
 ### Discord bot
-- `/ping`, `/warn`, `/warnings`, `/timeout`, `/kick`, `/ban`, and `/purge-user` (registered automatically when the bot starts).
+- `/ping`, `/warn`, `/warnings`, `/timeout`, `/kick`, `/ban`, `/purge-user`, and `/voice-disconnect` (registered automatically when the bot starts).
+- `/voice-disconnect` moves one selected member out of a chosen voice/stage channel, or previews and confirms disconnecting all eligible members in that channel. Requires Move Members permission; actions are recorded in moderation cases and the `🛠〢ᴍᴏᴅꜱ-logs` channel.
 - Permission and role-hierarchy checks for member moderation.
 - User purge can scan the current channel or accessible server text channels, has a configurable global scan limit, previews matches, requires confirmation from the initiating moderator, and records counts without storing message contents.
 - Prisma persistence for moderation cases and audit events.
