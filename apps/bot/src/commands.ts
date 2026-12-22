@@ -26,6 +26,18 @@ export const commandDefinitions = [
     .addIntegerOption((o) => o.setName("minutes").setDescription("Duration (1–40320 minutes)").setMinValue(1).setMaxValue(40320).setRequired(true))
     .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(500)),
   new SlashCommandBuilder()
+    .setName("untimeout")
+    .setDescription("Remove an active timeout from a member.")
+    .setDefaultMemberPermissions(moderator)
+    .addUserOption((o) => o.setName("member").setDescription("Member to untimeout").setRequired(true))
+    .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(500)),
+  new SlashCommandBuilder()
+    .setName("unban")
+    .setDescription("Remove a member ban by Discord user ID.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
+    .addStringOption((o) => o.setName("user_id").setDescription("Banned user Discord ID").setRequired(true))
+    .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(500)),
+  new SlashCommandBuilder()
     .setName("kick")
     .setDescription("Remove a member from this server.")
     .setDefaultMemberPermissions(PermissionFlagsBits.KickMembers)
