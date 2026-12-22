@@ -55,12 +55,34 @@ async function recordCase(
   return result;
 }
 
-async function sendModerationLog(guild: import("discord.js").Guild, action: string, targetId: string, moderatorId: string, reason: string, caseNumber: number) {
-  const logChannel = guild.channels.cache.find((channel) => channel.name === "🛠〢ᴍᴏᴅꜱ-logs" && channel.isTextBased() && "send" in channel);
-  if (!logChannel || !logChannel.isTextBased() || !("send" in logChannel)) {
-    console.warn("Moderation log channel 🛠〢ᴍᴏᴅꜱ-logs was not found in guild " + guild.id + ".");
-    return;
+async function findModerationLogChannel(guild: import("discord.js").Guild) {
+  const configuredId = process.env.MOD_LOG_CHANNEL_ID;
+  if (configuredId) {
+    const configured = await guild.channels.fetch(configuredId).catch((error) => {
+      console.error("Could not fetch MOD_LOG_CHANNEL_ID channel", error);
+      return null;
+    });
+    if (configured && configured.isTextBased() && "send" in configured) return configured;
   }
+  const channels = await guild.channels.fetch().catch((error) => {
+    console.error("Could not fetch guild channels for moderation logging", error);
+    return null;
+  });
+  const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[\\uFE0E\\uFE0F]/g, "").replace(/[^a-z0-9]+/g, "");
+  const expected = normalize("🛠〢ᴍᴏᴅꜱ-logs");
+  const candidates = channels ? [...channels.values()] : [...guild.channels.cache.values()];
+  const found = candidates.find((item) => item && item.isTextBased() && "send" in item && (
+    normalize(item.name) === expected ||
+    (normalize(item.name).includes("mods") && normalize(item.name).includes("logs")) ||
+    (normalize(item.name).includes("mod") && normalize(item.name).includes("logs"))
+  ));
+  if (!found) console.error("Moderation log channel not found. Expected 🛠〢ᴍᴏᴅꜱ-logs; set MOD_LOG_CHANNEL_ID to the channel ID.", { guildId: guild.id, channelNames: candidates.filter(Boolean).map((item) => item!.name) });
+  return found ?? null;
+}
+
+async function sendModerationLog(guild: import("discord.js").Guild, action: string, targetId: string, moderatorId: string, reason: string, caseNumber: number) {
+  const logChannel = await findModerationLogChannel(guild);
+  if (!logChannel || !logChannel.isTextBased() || !("send" in logChannel)) return;
   const embed = new EmbedBuilder()
     .setColor(action === "WARN" ? 0xF1C40F : 0xE74C3C)
     .setTitle("Moderation · " + action.replaceAll("_", " "))
@@ -75,8 +97,8 @@ async function sendModerationLog(guild: import("discord.js").Guild, action: stri
 }
 
 async function sendBotActionLog(guild: import("discord.js").Guild, action: string, actorId: string, details: string, targetId?: string) {
-  const channel = guild.channels.cache.find((item) => item.name === "🛠〢ᴍᴏᴅꜱ-logs" && item.isTextBased() && "send" in item);
-  if (!channel || !channel.isTextBased() || !("send" in channel)) { console.warn("Moderation log channel missing in guild " + guild.id); return; }
+  const channel = await findModerationLogChannel(guild);
+  if (!channel || !channel.isTextBased() || !("send" in channel)) return;
   const embed = new EmbedBuilder().setColor(0x5865F2).setTitle("Noise Bot · " + action.replaceAll("_", " ")).setDescription(details.slice(0, 4000)).addFields(
     { name: "Performed by", value: actorId === client.user?.id ? "Noise Bot" : "<@!" + actorId + ">", inline: true },
     ...(targetId ? [{ name: "Target", value: "<@!" + targetId + ">", inline: true }] : [])
