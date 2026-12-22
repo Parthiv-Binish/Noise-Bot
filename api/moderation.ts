@@ -74,6 +74,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!targetResponse.ok) return res.status(502).json({ error: "Discord could not verify the target member." });
     const target = await targetResponse.json() as any;
     if (target.user?.bot) return res.status(400).json({ error: "This dashboard action is limited to human members." });
+    if (targetId === access.guild.owner_id) return res.status(403).json({ error: "The server owner cannot be moderated." });
 
     if (!actorIsOwner && highestRolePosition(target, access.roles) >= highestRolePosition(access.member, access.roles)) {
       return res.status(403).json({ error: "Your highest role must be above the target member's highest role." });
