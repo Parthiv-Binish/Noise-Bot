@@ -28,9 +28,8 @@ export const commandDefinitions = [
     .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(500)),
   new SlashCommandBuilder()
     .setName("warnings")
-    .setDescription("View a member's recent warnings.")
-    .setDefaultMemberPermissions(moderator)
-    .addUserOption((o) => o.setName("member").setDescription("Member to inspect").setRequired(true)),
+    .setDescription("View your warnings, or inspect another member as a moderator.")
+    .addUserOption((o) => o.setName("member").setDescription("Optional: member to inspect (moderators only)").setRequired(false)),
   new SlashCommandBuilder()
     .setName("timeout")
     .setDescription("Temporarily prevent a member from interacting.")
