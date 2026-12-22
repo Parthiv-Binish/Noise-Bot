@@ -1,18 +1,16 @@
 /**
- * Noise Bot multilingual profanity matcher.
- * Covers common English, Malayalam-script and Manglish forms. No static
- * dictionary can include every regional spelling, so moderators can extend
- * this list as community slang evolves.
+ * Multilingual profanity matcher. The dictionary intentionally focuses on
+ * common forms; moderators can extend it with server-specific spellings.
  */
 export const ENGLISH = [
   "fuck", "fucking", "fucked", "fucker", "fuckers", "motherfucker", "motherfuckers",
   "shit", "shitty", "bullshit", "horseshit", "dipshit", "shithead",
   "bitch", "bitches", "bitching", "bastard", "bastards", "asshole", "arsehole",
-  "dick", "dickhead", "cock", "cocksucker", "pussy", " cunt", "cunts",
+  "dick", "dickhead", "cock", "cocksucker", "pussy", "cunt", "cunts",
   "whore", "slut", "twat", "prick", "piss", "pissed", "wanker", "tosser",
-  "motherless", "dumbass", "jackass", "douche", "douchebag", "bollocks",
+  "dumbass", "jackass", "douche", "douchebag", "bollocks",
   "nigger", "nigga", "faggot", "retard"
-].map((word) => word.trim());
+];
 
 export const MALAYALAM = [
   "മൈര്", "മായിര്", "മൈരൻ", "മൈരന്മാർ", "പൂറ്", "പൂറി", "പൂറിമോൻ", "പൂറിമോൾ",
@@ -37,8 +35,7 @@ const LEET: Record<string, string> = {
 };
 
 function normalize(value: string): string {
-  return value
-    .normalize("NFKC")
+  return value.normalize("NFKC")
     .toLocaleLowerCase()
     .replace(/[0134578!@$]/g, (char) => LEET[char] ?? char)
     .replace(/(.)\1{2,}/gu, "$1$1")
@@ -48,30 +45,29 @@ function normalize(value: string): string {
     .replace(/\s+/g, " ");
 }
 
-const TERMS = [...ENGLISH, ...MALAYALAM, ...MANGLISH]
-  .map(normalize)
-  .filter(Boolean);
-
+const TERMS = [...ENGLISH, ...MALAYALAM, ...MANGLISH].map(normalize).filter(Boolean);
 const SINGLE_WORDS = new Set(TERMS.filter((term) => !term.includes(" ")));
-const PHRASES = TERMS.filter((term) => term.includes(" "))
-  .sort((a, b) => b.length - a.length);
+const PHRASES = TERMS.filter((term) => term.includes(" ")).sort((a, b) => b.length - a.length);
 
-export function getBuiltinWords(): string[] { return [...ENGLISH, ...MALAYALAM, ...MANGLISH]; }
+export function getBuiltinWords(): string[] {
+  return [...ENGLISH, ...MALAYALAM, ...MANGLISH];
+}
 
 export function findProfanity(input: string, extraWords: string[] = []): string | null {
   const normalized = normalize(input);
   if (!normalized) return null;
 
-  const extraTerms = extraWords.map(normalize).filter(Boolean);\n  for (const phrase of [...PHRASES, ...extraTerms.filter((term) => term.includes(" "))]) {
+  const extraTerms = extraWords.map(normalize).filter(Boolean);
+  const phrases = [...PHRASES, ...extraTerms.filter((term) => term.includes(" "))];
+  for (const phrase of phrases) {
     if (normalized.includes(phrase)) return phrase;
   }
 
-  const tokens = normalized.split(" ");
-  for (const token of tokens) {
-    if (SINGLE_WORDS.has(token)) return token;
+  const allSingleWords = new Set([...SINGLE_WORDS, ...extraTerms.filter((term) => !term.includes(" "))]);
+  for (const token of normalized.split(" ")) {
+    if (allSingleWords.has(token)) return token;
   }
 
-  // Catch attempts to evade the filter with spaces or punctuation between letters.
   const compact = normalized.replace(/\s+/g, "");
   for (const term of allSingleWords) {
     if (term.length >= 4 && compact.includes(term)) return term;
