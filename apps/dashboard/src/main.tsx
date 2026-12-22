@@ -7,7 +7,8 @@ import "./style.css";
 type User = { id: string; username: string; avatar: string | null };
 type Guild = { id: string; name: string; icon?: string | null; memberCount: number | null; presenceCount: number | null; channelCount: number; roleCount: number; verificationLevel: number };
 type Case = { id: string; caseNumber: number; targetId: string; moderatorId: string; type: string; reason: string; createdAt: string };
-type Audit = { id: string; actorId: string; action: string; targetId: string | null; createdAt: string };\ntype BadWord = { id?: string; word: string; language: string; createdAt?: string };
+type Audit = { id: string; actorId: string; action: string; targetId: string | null; createdAt: string };
+type BadWord = { id?: string; word: string; language: string; createdAt?: string };
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { credentials: "same-origin", ...init });
@@ -30,7 +31,14 @@ function App() {
   const [actionReason, setActionReason] = useState("");
   const [actionMinutes, setActionMinutes] = useState("60");
   const [actionBusy, setActionBusy] = useState(false);
-  const [actionMessage, setActionMessage] = useState("");\n  const [builtins, setBuiltins] = useState<string[]>([]);\n  const [customWords, setCustomWords] = useState<BadWord[]>([]);\n  const [newWord, setNewWord] = useState("");\n  const [newWordLanguage, setNewWordLanguage] = useState("custom");\n  const [wordSearch, setWordSearch] = useState("");\n  const [wordMessage, setWordMessage] = useState("");\n  const [wordBusy, setWordBusy] = useState(false);
+  const [actionMessage, setActionMessage] = useState("");
+  const [builtins, setBuiltins] = useState<string[]>([]);
+  const [customWords, setCustomWords] = useState<BadWord[]>([]);
+  const [newWord, setNewWord] = useState("");
+  const [newWordLanguage, setNewWordLanguage] = useState("custom");
+  const [wordSearch, setWordSearch] = useState("");
+  const [wordMessage, setWordMessage] = useState("");
+  const [wordBusy, setWordBusy] = useState(false);
 
 
   async function load() {
@@ -115,7 +123,8 @@ function App() {
   }
   const nav = [
     { id: "overview", label: "Overview", icon: Activity },
-    { id: "moderation", label: "Moderation", icon: ShieldCheck },\n    { id: "badwords", label: "Bad words", icon: Filter },
+    { id: "moderation", label: "Moderation", icon: ShieldCheck },
+    { id: "badwords", label: "Bad words", icon: Filter },
     { id: "audit", label: "Audit log", icon: ScrollText },
     { id: "members", label: "Members", icon: Users },
     { id: "settings", label: "Configuration", icon: Settings }
