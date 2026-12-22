@@ -27,7 +27,11 @@ export const commandDefinitions = [
     .addSubcommand((s) => s.setName("remove-word").setDescription("Remove a blocked word or phrase.")
       .addStringOption((o) => o.setName("word").setDescription("Exact word or phrase to remove").setRequired(true).setMaxLength(80)))
     .addSubcommand((s) => s.setName("list-words").setDescription("Show the current blocked words."))
-    .addSubcommand((s) => s.setName("status").setDescription("Show automatic moderation status.")),
+    .addSubcommand((s) => s.setName("status").setDescription("Show automatic moderation status."))
+    .addSubcommand((s) => s.setName("mention-enable").setDescription("Enable mention-spam protection."))
+    .addSubcommand((s) => s.setName("mention-disable").setDescription("Disable mention-spam protection."))
+    .addSubcommand((s) => s.setName("raid-enable").setDescription("Enable join-burst raid alerts."))
+    .addSubcommand((s) => s.setName("raid-disable").setDescription("Disable join-burst raid alerts.")),
 
   new SlashCommandBuilder()
     .setName("badwords")
