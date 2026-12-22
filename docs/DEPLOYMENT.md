@@ -4,7 +4,7 @@
 
 Use one dedicated PostgreSQL database for Noise Bot. Do not reuse databases belonging to other applications. Configure the same `DATABASE_URL` for the bot worker and Vercel dashboard API.
 
-Run `npm run db:generate` and `npm run db:push` from the repository root before starting the bot. The bot also registers its slash commands automatically on startup. The schema is defined in `packages/database/prisma/schema.prisma`; the dashboard reads those same tables.
+Run `npm run db:generate` and `npm run db:migrate` from the repository root for manual/VPS deployments. The Render Docker startup applies versioned migrations before launching the bot. The bot also registers its slash commands automatically on startup. The schema is defined in `packages/database/prisma/schema.prisma`; the dashboard reads those same tables.
 
 ## Discord bot worker
 
