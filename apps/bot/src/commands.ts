@@ -1,4 +1,4 @@
-import { PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { ChannelType, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 
 const moderator = PermissionFlagsBits.ModerateMembers;
 const manageMessages = PermissionFlagsBits.ManageMessages;
@@ -49,6 +49,12 @@ export const commandDefinitions = [
     .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
     .addUserOption((o) => o.setName("member").setDescription("Member to ban").setRequired(true))
     .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(500)),
+  new SlashCommandBuilder()
+    .setName("role-panel")
+    .setDescription("Post buttons for members to choose approved self-service roles.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addChannelOption((o) => o.setName("channel").setDescription("Text or announcement channel for the role panel").addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true))
+    .addStringOption((o) => o.setName("title").setDescription("Panel heading").setMaxLength(200)),
   new SlashCommandBuilder()
     .setName("self-role")
     .setDescription("Toggle a server-approved self-service role.")
