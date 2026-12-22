@@ -3,7 +3,8 @@ import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, Events, GatewayIntentBits,
   Message, PermissionFlagsBits, TextChannel
 } from "discord.js";
-import { prisma } from "@noise-bot/database";
+import { PrismaClient } from "@prisma/client";
+const prisma = new PrismaClient();
 
 const token=process.env.DISCORD_TOKEN;
 if(!token) throw new Error("DISCORD_TOKEN is required");
