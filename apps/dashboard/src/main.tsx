@@ -20,6 +20,19 @@ function App() {
   const [guild, setGuild] = useState<Guild | null>(null);
   const [cases, setCases] = useState<Case[]>([]);
   const [audit, setAudit] = useState<Audit[]>([]);
+  const [channels, setChannels] = useState<Array<{id:string;name:string;type:number}>>([]);
+  const [roles, setRoles] = useState<Array<{id:string;name:string;color:number;position:number}>>([]);
+  const [serverMessage, setServerMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [postChannel, setPostChannel] = useState("");
+  const [postContent, setPostContent] = useState("");
+  const [roleName, setRoleName] = useState("");
+  const [roleColor, setRoleColor] = useState("#5865f2");
+  const [memberId, setMemberId] = useState("");
+  const [roleId, setRoleId] = useState("");
+  const [channelName, setChannelName] = useState("");
+  const [channelKind, setChannelKind] = useState<"text"|"announcement"|"voice"|"category">("text");
+  const [voiceLimit, setVoiceLimit] = useState("0");
   const [tab, setTab] = useState("overview");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -45,11 +58,11 @@ function App() {
       }
       setUser(me.user);
       const [overview, caseData, auditData] = await Promise.allSettled([
-        api<{ guild: Guild }>("/api/guild/overview"),
+        api<{ guild: Guild; channels: Array<{id:string;name:string;type:number}>; roles: Array<{id:string;name:string;color:number;position:number}> }>("/api/guild/overview"),
         api<{ cases: Case[] }>("/api/cases?limit=20"),
         api<{ events: Audit[] }>("/api/audit?limit=20")
       ]);
-      if (overview.status === "fulfilled") setGuild(overview.value.guild);
+      if (overview.status === "fulfilled") { setGuild(overview.value.guild); setChannels(overview.value.channels); setRoles(overview.value.roles); if (!postChannel && overview.value.channels.length) setPostChannel(overview.value.channels.find(c => c.type === 0 || c.type === 5)?.id ?? ""); }
       else setError(overview.reason instanceof Error ? overview.reason.message : "Could not load server data.");
       if (caseData.status === "fulfilled") setCases(caseData.value.cases);
       else setDataWarning(caseData.reason instanceof Error ? caseData.reason.message : "Moderation database unavailable.");
@@ -66,6 +79,15 @@ function App() {
   async function logout() {
     await api("/api/auth/logout", { method: "POST" });
     setUser(null); setGuild(null); setCases([]); setAudit([]);
+  }
+  async function runServerAction(payload: Record<string, unknown>) {
+    setBusy(true); setServerMessage("");
+    try {
+      const result = await api<{success:boolean; role?:{name:string}; channel?:{name:string}; messageId?:string}>("/api/server/manage", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+      setServerMessage("Completed successfully" + (result.role ? " · Role " + result.role.name : "") + (result.channel ? " · Channel " + result.channel.name : "") + (result.messageId ? " · Message " + result.messageId : ""));
+      await load();
+    } catch(e) { setServerMessage(e instanceof Error ? e.message : "Action failed."); }
+    finally { setBusy(false); }
   }
   async function submitModeration() {
     setActionMessage("");
@@ -90,6 +112,9 @@ function App() {
     { id: "overview", label: "Overview", icon: Activity },
     { id: "moderation", label: "Moderation", icon: ShieldCheck },
     { id: "audit", label: "Audit log", icon: ScrollText },
+    { id: "announcements", label: "Announcements", icon: MessageSquare },
+    { id: "roles", label: "Roles", icon: ShieldCheck },
+    { id: "channels", label: "Channels & voice", icon: Hash },
     { id: "members", label: "Members", icon: Users },
     { id: "settings", label: "Configuration", icon: Settings }
   ];
@@ -131,6 +156,9 @@ function App() {
       </>}
       {tab === "moderation" && <>{actionPanel}<div className="section-head"><div><h2>Moderation cases</h2><p>Persistent case history from the connected database.</p></div></div><CaseTable cases={cases}/></>}
       {tab === "audit" && <><div className="section-head"><div><h2>Audit log</h2><p>Action metadata only. Message contents are not stored.</p></div></div><div className="table-wrap"><table><thead><tr><th>Action</th><th>Actor</th><th>Target</th><th>Time</th></tr></thead><tbody>{audit.map(event => <tr key={event.id}><td><span className="type">{event.action}</span></td><td>{event.actorId}</td><td>{event.targetId || "—"}</td><td>{new Date(event.createdAt).toLocaleString()}</td></tr>)}{!audit.length && <EmptyRow text="No audit events found or database is not connected yet."/>}</tbody></table></div></>}
+      {tab === "announcements" && <section className="action-panel"><div className="section-head"><div><h2>Send a server announcement</h2><p>Post to a text channel or publish to a Discord announcement channel.</p></div></div><label>Destination channel<select className="form-input" value={postChannel} onChange={e=>setPostChannel(e.target.value)}>{channels.filter(c=>c.type===0||c.type===5).map(c=><option key={c.id} value={c.id}>#{c.name}</option>)}</select></label><label>Message<textarea className="form-input" rows={6} maxLength={2000} value={postContent} onChange={e=>setPostContent(e.target.value)} placeholder="Write your announcement…"/></label><div className="action-footer"><span>{postContent.length}/2000 characters · Mentions disabled by default.</span><button className="action-submit" disabled={busy||!postChannel||!postContent.trim()} onClick={()=>{if(window.confirm("Send this message?")) void runServerAction({action:"send-message",channelId:postChannel,content:postContent});}}>Send post</button><button className="action-submit" disabled={busy||!postChannel||!postContent.trim()||channels.find(c=>c.id===postChannel)?.type!==5} onClick={()=>{if(window.confirm("Send and publish this announcement?")) void runServerAction({action:"publish-announcement",channelId:postChannel,content:postContent});}}>Publish announcement</button></div>{serverMessage&&<div className="action-success">{serverMessage}</div>}</section>}
+      {tab === "roles" && <div className="action-panel"><div className="section-head"><div><h2>Role management</h2><p>Create roles and assign or remove roles. Discord role hierarchy still applies.</p></div></div><div className="action-grid"><label>New role name<input className="form-input" value={roleName} onChange={e=>setRoleName(e.target.value)} maxLength={100}/></label><label>Role color<input className="form-input" type="color" value={roleColor} onChange={e=>setRoleColor(e.target.value)}/></label></div><button className="action-submit" disabled={busy||!roleName.trim()} onClick={()=>void runServerAction({action:"create-role",name:roleName,color:parseInt(roleColor.slice(1),16)})}>Create role</button><div className="divider"/><h2>Assign or remove a role</h2><div className="action-grid"><label>Member ID<input className="form-input" value={memberId} onChange={e=>setMemberId(e.target.value)} placeholder="Discord user ID"/></label><label>Role<select className="form-input" value={roleId} onChange={e=>setRoleId(e.target.value)}><option value="">Choose role</option>{roles.filter(r=>r.id!==guild?.id).map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label></div><div className="action-footer"><button className="action-submit" disabled={busy||!/^\\d{17,20}$/.test(memberId)||!roleId} onClick={()=>void runServerAction({action:"assign-role",userId:memberId,roleId})}>Assign role</button><button className="action-submit" disabled={busy||!/^\\d{17,20}$/.test(memberId)||!roleId} onClick={()=>{if(window.confirm("Remove this role from this member?")) void runServerAction({action:"remove-role",userId:memberId,roleId});}}>Remove role</button></div><h2>Existing roles</h2><div className="table-wrap"><table><thead><tr><th>Role</th><th>Position</th><th>Role ID</th></tr></thead><tbody>{roles.map(r=><tr key={r.id}><td>{r.name}</td><td>{r.position}</td><td>{r.id}</td></tr>)}</tbody></table></div>{serverMessage&&<div className="action-success">{serverMessage}</div>}</div>}
+      {tab === "channels" && <div className="action-panel"><div className="section-head"><div><h2>Channels and voice rooms</h2><p>Create text, announcement, category and voice channels.</p></div></div><div className="action-grid"><label>Channel name<input className="form-input" value={channelName} onChange={e=>setChannelName(e.target.value)} placeholder="general or gaming-room"/></label><label>Channel type<select className="form-input" value={channelKind} onChange={e=>setChannelKind(e.target.value as typeof channelKind)}><option value="text">Text</option><option value="announcement">Announcement</option><option value="voice">Voice</option><option value="category">Category</option></select></label><label>Category (optional)<select className="form-input" id="parent-category"><option value="">No category</option>{channels.filter(c=>c.type===4).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>{channelKind==="voice"&&<label>Voice user limit<input className="form-input" type="number" min="0" max="99" value={voiceLimit} onChange={e=>setVoiceLimit(e.target.value)}/></label>}</div><button className="action-submit" disabled={busy||!channelName.trim()} onClick={()=>{const parent=(document.getElementById("parent-category") as HTMLSelectElement|null)?.value;void runServerAction({action:"create-channel",name:channelName,kind:channelKind,parentId:parent||undefined,userLimit:Number(voiceLimit)});}}>Create channel</button><h2>Current channels</h2><div className="table-wrap"><table><thead><tr><th>Channel</th><th>Type</th><th>ID</th></tr></thead><tbody>{channels.map(c=><tr key={c.id}><td>{c.name}</td><td>{({0:"Text",2:"Voice",4:"Category",5:"Announcement"} as Record<number,string>)[c.type]??"Other"}</td><td>{c.id}</td></tr>)}</tbody></table></div>{serverMessage&&<div className="action-success">{serverMessage}</div>}</div>}
       {tab === "members" && <>{actionPanel}<div className="placeholder"><Users/><h2>Member moderation</h2><p>Use a Discord user ID to warn, timeout, kick or ban a member. Enable Developer Mode in Discord and use Copy User ID.</p></div></>}
       {tab === "settings" && <div className="placeholder"><Settings/><h2>Noise Bot configuration</h2><p>Bot commands are registered automatically on startup. Discord OAuth and database credentials remain server-side. Manage secrets in Vercel and Render environment settings; never place them in browser code.</p></div>}
       <div className="bottom"><div><b>Noise Bot · Controlled moderation.</b><p>Every dashboard request verifies your Discord identity and server permissions.</p></div><a href="https://github.com/Parthiv-Binish/Noise-Bot" target="_blank" rel="noreferrer">Source code <ArrowUpRight/></a></div>
