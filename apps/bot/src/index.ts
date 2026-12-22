@@ -244,12 +244,12 @@ async function dispatchDailyCommunityMessages() {
       let changed = false;
       if (clock === config.communityMorningTime && sent.morning !== today) {
         await channel.send({ content: "☀️ **Good morning, everyone!**\n\nA fresh day, a fresh start. Stay positive, support one another, and make today a good one. Have an amazing day, community! ❤️", allowedMentions: { parse: [] } });
-        await sendBotActionLog(guild, "DAILY_MORNING_GREETING_SENT", client.user?.id ?? "0", "Automatic morning greeting sent to <#" + channel.id + ">.");
+        await sendBotActionLog(guild, "DAILY_MORNING_GREETING_SENT", client.user?.id ?? "0", "Automatic morning greeting sent to <#" + channel.id + ">.").catch((error) => console.error("Morning greeting log failed", error));
         sent.morning = today; changed = true;
       }
       if (clock === config.communityEveningTime && sent.evening !== today) {
         await channel.send({ content: "🌙 **Good evening, everyone!**\n\nHope your day went well. Take a moment to relax, appreciate the little wins, and keep spreading good vibes. Have a peaceful evening! ❤️", allowedMentions: { parse: [] } });
-        await sendBotActionLog(guild, "DAILY_EVENING_GREETING_SENT", client.user?.id ?? "0", "Automatic evening greeting sent to <#" + channel.id + ">.");
+        await sendBotActionLog(guild, "DAILY_EVENING_GREETING_SENT", client.user?.id ?? "0", "Automatic evening greeting sent to <#" + channel.id + ">.").catch((error) => console.error("Evening greeting log failed", error));
         sent.evening = today; changed = true;
       }
       if (changed) {
@@ -262,7 +262,7 @@ async function dispatchDailyCommunityMessages() {
       for (const [userId, birthday] of Object.entries(birthdays)) {
         if (birthday !== month + "-" + day || birthdaySent[userId] === today) continue;
         await channel.send({ content: "🎂🎉 **Happy Birthday, <@" + userId + ">!**\n\nThe whole community wishes you happiness, good health, success, and an unforgettable year ahead. Have an amazing birthday! ❤️", allowedMentions: { users: [userId] } });
-        await sendBotActionLog(guild, "AUTOMATIC_BIRTHDAY_WISH_SENT", client.user?.id ?? "0", "Automatic birthday wish sent to <@" + userId + "> in <#" + channel.id + ">.", userId);
+        await sendBotActionLog(guild, "AUTOMATIC_BIRTHDAY_WISH_SENT", client.user?.id ?? "0", "Automatic birthday wish sent to <@" + userId + "> in <#" + channel.id + ">.", userId).catch((error) => console.error("Automatic birthday log failed", error));
         birthdaySent[userId] = today;
         const next = { ...config, birthdayLastSent: birthdaySent };
         await prisma.guildSettings.update({ where: { guildId: guild.id }, data: { automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject } });
@@ -432,20 +432,20 @@ client.on(Events.InteractionCreate, async (interaction) => {
         }
         const next = { ...config, communityDailyEnabled: true, communityChannelId: channel.id, communityMorningTime: morning, communityEveningTime: evening };
         await prisma.guildSettings.upsert({ where: { guildId: guild.id }, create: { guildId: guild.id, automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject }, update: { automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject } });
-        await sendBotActionLog(guild, "COMMUNITY_DAILY_ENABLED", actorId, "Enabled daily morning/evening greetings in <#" + channel.id + "> at " + morning + " and " + evening + " IST.");
+        await sendBotActionLog(guild, "COMMUNITY_DAILY_ENABLED", actorId, "Enabled daily morning/evening greetings in <#" + channel.id + "> at " + morning + " and " + evening + " IST.").catch((error) => console.error("Community setup log failed", error));
         await interaction.reply({ content: "Daily greetings enabled in <#" + channel.id + "> at **" + morning + "** and **" + evening + "** India time. Birthday wishes will also be posted there when a saved birthday matches.", ephemeral: true }); return;
       }
       if (sub === "disable-daily") {
         const next = { ...config, communityDailyEnabled: false };
         await prisma.guildSettings.upsert({ where: { guildId: guild.id }, create: { guildId: guild.id, automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject }, update: { automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject } });
-        await sendBotActionLog(guild, "COMMUNITY_DAILY_DISABLED", actorId, "Disabled automatic morning/evening greetings and birthday announcements.");
+        await sendBotActionLog(guild, "COMMUNITY_DAILY_DISABLED", actorId, "Disabled automatic morning/evening greetings and birthday announcements.").catch((error) => console.error("Community disable log failed", error));
         await interaction.reply({ content: "Automatic morning/evening greetings and birthday announcements are disabled.", ephemeral: true }); return;
       }
       const custom = interaction.options.getString("message")?.trim();
       const text = custom ? "💖 **A little appreciation for our community**\n\n" + custom : "💖 **A big shout-out to our community!**\n\nThank you to everyone who makes this community special — the people who chat, help others, welcome newcomers, share laughs, support events, and keep the good vibes alive. Every one of you helps make this server what it is. We appreciate you. Stay awesome, community! ❤️";
       const destinationId = interaction.options.getChannel("channel")?.id ?? interaction.channelId;
       await guild.channels.fetch(destinationId).then(async (ch) => { if (ch?.isTextBased() && "send" in ch) await ch.send({ content: text, allowedMentions: { parse: [] } }); });
-      await sendBotActionLog(guild, "COMMUNITY_APPRECIATION_POSTED", actorId, "Posted a community appreciation message in <#" + destinationId + ">.");
+      await sendBotActionLog(guild, "COMMUNITY_APPRECIATION_POSTED", actorId, "Posted a community appreciation message in <#" + destinationId + ">.").catch((error) => console.error("Community appreciation log failed", error));
       await interaction.reply({ content: "Appreciation message posted.", ephemeral: true }); return;
     }
     if (interaction.commandName === "birthday") {
@@ -466,12 +466,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const member = interaction.options.getUser("member", true);
         const channel = await guild.channels.fetch(interaction.options.getChannel("channel")?.id ?? interaction.channelId);
         if (channel?.isTextBased() && "send" in channel) await channel.send({ content: "🎂🎉 **Happy Birthday, " + member.toString() + "!**\n\nWishing you happiness, success, good health, and an amazing year ahead. Have a fantastic day from all of us in the community! ❤️", allowedMentions: { users: [member.id] } });
-        await sendBotActionLog(guild, "BIRTHDAY_WISH_POSTED", actorId, "Posted a birthday wish for " + member.tag + " in <#" + (channel?.id ?? interaction.channelId) + ">.", member.id);
+        await sendBotActionLog(guild, "BIRTHDAY_WISH_POSTED", actorId, "Posted a birthday wish for " + member.tag + " in <#" + (channel?.id ?? interaction.channelId) + ">.", member.id).catch((error) => console.error("Birthday wish log failed", error));
         await interaction.reply({ content: "Birthday wish posted.", ephemeral: true }); return;
       }
       const next = { ...config, memberBirthdays: birthdays };
       await prisma.guildSettings.upsert({ where: { guildId: guild.id }, create: { guildId: guild.id, automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject }, update: { automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject } });
-      await sendBotActionLog(guild, sub === "set" ? "BIRTHDAY_SAVED" : "BIRTHDAY_REMOVED", actorId, sub === "set" ? "Saved a member birthday (month/day only)." : "Removed the saved member birthday.", actorId);
+      await sendBotActionLog(guild, sub === "set" ? "BIRTHDAY_SAVED" : "BIRTHDAY_REMOVED", actorId, sub === "set" ? "Saved a member birthday (month/day only)." : "Removed the saved member birthday.", actorId).catch((error) => console.error("Birthday settings log failed", error));
       await interaction.reply({ content: sub === "set" ? "Your birthday has been saved. When daily community messages are enabled, Noise Bot will post a birthday wish on your day in the configured channel. Only month and day are stored." : "Your saved birthday has been removed.", ephemeral: true }); return;
     }
 
