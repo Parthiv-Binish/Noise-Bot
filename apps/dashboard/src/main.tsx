@@ -115,7 +115,9 @@ function App() {
     { id: "announcements", label: "Announcements", icon: MessageSquare },
     { id: "roles", label: "Roles", icon: ShieldCheck },
     { id: "channels", label: "Channels & voice", icon: Hash },
-    { id: "members", label: "Members", icon: Users },
+    { id: "automod", label: "Auto moderation", icon: ShieldCheck },
+    { id: "scheduled", label: "Scheduled posts", icon: MessageSquare },
+    { id: "members", label: "Members & cleanup", icon: Users },
     { id: "settings", label: "Configuration", icon: Settings }
   ];
   const actionPanel = <section className="action-panel">
@@ -159,13 +161,125 @@ function App() {
       {tab === "announcements" && <section className="action-panel"><div className="section-head"><div><h2>Send a server announcement</h2><p>Post to a text channel or publish to a Discord announcement channel.</p></div></div><label>Destination channel<select className="form-input" value={postChannel} onChange={e=>setPostChannel(e.target.value)}>{channels.filter(c=>c.type===0||c.type===5).map(c=><option key={c.id} value={c.id}>#{c.name}</option>)}</select></label><label>Message<textarea className="form-input" rows={6} maxLength={2000} value={postContent} onChange={e=>setPostContent(e.target.value)} placeholder="Write your announcement…"/></label><div className="action-footer"><span>{postContent.length}/2000 characters · Mentions disabled by default.</span><button className="action-submit" disabled={busy||!postChannel||!postContent.trim()} onClick={()=>{if(window.confirm("Send this message?")) void runServerAction({action:"send-message",channelId:postChannel,content:postContent});}}>Send post</button><button className="action-submit" disabled={busy||!postChannel||!postContent.trim()||channels.find(c=>c.id===postChannel)?.type!==5} onClick={()=>{if(window.confirm("Send and publish this announcement?")) void runServerAction({action:"publish-announcement",channelId:postChannel,content:postContent});}}>Publish announcement</button></div>{serverMessage&&<div className="action-success">{serverMessage}</div>}</section>}
       {tab === "roles" && <div className="action-panel"><div className="section-head"><div><h2>Role management</h2><p>Create roles and assign or remove roles. Discord role hierarchy still applies.</p></div></div><div className="action-grid"><label>New role name<input className="form-input" value={roleName} onChange={e=>setRoleName(e.target.value)} maxLength={100}/></label><label>Role color<input className="form-input" type="color" value={roleColor} onChange={e=>setRoleColor(e.target.value)}/></label></div><button className="action-submit" disabled={busy||!roleName.trim()} onClick={()=>void runServerAction({action:"create-role",name:roleName,color:parseInt(roleColor.slice(1),16)})}>Create role</button><div className="divider"/><h2>Assign or remove a role</h2><div className="action-grid"><label>Member ID<input className="form-input" value={memberId} onChange={e=>setMemberId(e.target.value)} placeholder="Discord user ID"/></label><label>Role<select className="form-input" value={roleId} onChange={e=>setRoleId(e.target.value)}><option value="">Choose role</option>{roles.filter(r=>r.id!==guild?.id).map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label></div><div className="action-footer"><button className="action-submit" disabled={busy||!/^\d{17,20}$/.test(memberId)||!roleId} onClick={()=>void runServerAction({action:"assign-role",userId:memberId,roleId})}>Assign role</button><button className="action-submit" disabled={busy||!/^\d{17,20}$/.test(memberId)||!roleId} onClick={()=>{if(window.confirm("Remove this role from this member?")) void runServerAction({action:"remove-role",userId:memberId,roleId});}}>Remove role</button></div><h2>Existing roles</h2><div className="table-wrap"><table><thead><tr><th>Role</th><th>Position</th><th>Role ID</th></tr></thead><tbody>{roles.map(r=><tr key={r.id}><td>{r.name}</td><td>{r.position}</td><td>{r.id}</td></tr>)}</tbody></table></div>{serverMessage&&<div className="action-success">{serverMessage}</div>}</div>}
       {tab === "channels" && <div className="action-panel"><div className="section-head"><div><h2>Channels and voice rooms</h2><p>Create text, announcement, category and voice channels.</p></div></div><div className="action-grid"><label>Channel name<input className="form-input" value={channelName} onChange={e=>setChannelName(e.target.value)} placeholder="general or gaming-room"/></label><label>Channel type<select className="form-input" value={channelKind} onChange={e=>setChannelKind(e.target.value as typeof channelKind)}><option value="text">Text</option><option value="announcement">Announcement</option><option value="voice">Voice</option><option value="category">Category</option></select></label><label>Category (optional)<select className="form-input" id="parent-category"><option value="">No category</option>{channels.filter(c=>c.type===4).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>{channelKind==="voice"&&<label>Voice user limit<input className="form-input" type="number" min="0" max="99" value={voiceLimit} onChange={e=>setVoiceLimit(e.target.value)}/></label>}</div><button className="action-submit" disabled={busy||!channelName.trim()} onClick={()=>{const parent=(document.getElementById("parent-category") as HTMLSelectElement|null)?.value;void runServerAction({action:"create-channel",name:channelName,kind:channelKind,parentId:parent||undefined,userLimit:Number(voiceLimit)});}}>Create channel</button><h2>Current channels</h2><div className="table-wrap"><table><thead><tr><th>Channel</th><th>Type</th><th>ID</th></tr></thead><tbody>{channels.map(c=><tr key={c.id}><td>{c.name}</td><td>{({0:"Text",2:"Voice",4:"Category",5:"Announcement"} as Record<number,string>)[c.type]??"Other"}</td><td>{c.id}</td></tr>)}</tbody></table></div>{serverMessage&&<div className="action-success">{serverMessage}</div>}</div>}
-      {tab === "members" && <>{actionPanel}<div className="placeholder"><Users/><h2>Member moderation</h2><p>Use a Discord user ID to warn, timeout, kick or ban a member. Enable Developer Mode in Discord and use Copy User ID.</p></div></>}
-      {tab === "settings" && <div className="placeholder"><Settings/><h2>Noise Bot configuration</h2><p>Bot commands are registered automatically on startup. Discord OAuth and database credentials remain server-side. Manage secrets in Vercel and Render environment settings; never place them in browser code.</p></div>}
+      {tab === "automod" && <AutomationPanel channels={channels} mode="automod"/>}
+      {tab === "scheduled" && <AutomationPanel channels={channels} mode="scheduled"/>}
+      {tab === "members" && <><ToolsPanel channels={channels}/>{actionPanel}</>}
+      {tab === "settings" && <div className="action-panel"><div className="section-head"><div><h2>System configuration</h2><p>Credentials remain server-side and must never be entered here.</p></div></div><p>Bot commands register on startup. Automated moderation requires the Message Content privileged intent in the Discord Developer Portal. Temporary voice rooms require Manage Channels and Move Members permissions. Scheduled messages require the bot to remain online at send time.</p><p>Render Free may sleep when idle, so scheduled delivery and live moderation are not guaranteed while the worker is asleep.</p></div>}
       <div className="bottom"><div><b>Noise Bot · Controlled moderation.</b><p>Every dashboard request verifies your Discord identity and server permissions.</p></div><a href="https://github.com/Parthiv-Binish/Noise-Bot" target="_blank" rel="noreferrer">Source code <ArrowUpRight/></a></div>
       <footer>NOISE BOT · COMMUNITY MANAGEMENT, WITH CONTROL.</footer>
     </section>
   </main>;
 }
+
+function AutomationPanel({ channels, mode }: { channels: Array<{id:string;name:string;type:number}>; mode: "automod" | "scheduled" }) {
+  const [automod, setAutomod] = useState({ enabled:false, bannedWords:[] as string[], blockLinks:false, antiSpam:false, maxMessages:5, windowSeconds:5 });
+  const [words, setWords] = useState("");
+  const [lobby, setLobby] = useState("");
+  const [category, setCategory] = useState("");
+  const [schedules, setSchedules] = useState<Array<{id:string;channelId:string;content:string;sendAt:string}>>([]);
+  const [channelId, setChannelId] = useState("");
+  const [content, setContent] = useState("");
+  const [sendAt, setSendAt] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function load() {
+    const data = await api<any>("/api/server/tools");
+    const a = data.settings?.automod ?? {};
+    setAutomod({ enabled:a.enabled===true, bannedWords:Array.isArray(a.bannedWords)?a.bannedWords:[], blockLinks:a.blockLinks===true, antiSpam:a.antiSpam===true, maxMessages:Number(a.maxMessages)||5, windowSeconds:Number(a.windowSeconds)||5 });
+    setWords((a.bannedWords ?? []).join("\n"));
+    setLobby(data.settings?.tempVoiceLobbyId ?? "");
+    setCategory(data.settings?.tempVoiceCategoryId ?? "");
+    setSchedules(data.schedules ?? []);
+    if (!channelId && channels.length) setChannelId(channels.find(c=>c.type===0||c.type===5)?.id ?? "");
+  }
+  useEffect(()=>{ void load().catch(e=>setMessage(e.message)); },[]);
+  async function saveSettings() {
+    setBusy(true); setMessage("");
+    try { await api("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-settings",automod:{...automod,bannedWords:words.split("\n").map(x=>x.trim()).filter(Boolean)},tempVoiceLobbyId:lobby||null,tempVoiceCategoryId:category||null})}); setMessage("Settings saved. The bot will apply them on the next event."); }
+    catch(e){setMessage(e instanceof Error?e.message:"Could not save settings.");} finally{setBusy(false);}
+  }
+  async function schedulePost() {
+    setBusy(true);setMessage("");
+    try { await api("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"schedule",channelId,content,sendAt:new Date(sendAt).toISOString()})}); setContent("");setSendAt("");await load();setMessage("Announcement scheduled."); }
+    catch(e){setMessage(e instanceof Error?e.message:"Could not schedule message.");} finally{setBusy(false);}
+  }
+  async function cancel(id:string) {
+    if(!window.confirm("Cancel this scheduled post?")) return;
+    setBusy(true);try{await api("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"cancel-schedule",id})});await load();}catch(e){setMessage(e instanceof Error?e.message:"Could not cancel.");}finally{setBusy(false);}
+  }
+  if(mode==="automod") return <section className="action-panel">
+    <div className="section-head"><div><h2>Automated moderation</h2><p>Delete banned words, invite/external links and spam automatically. Only metadata is logged.</p></div></div>
+    <label className="toggle-row"><input type="checkbox" checked={automod.enabled} onChange={e=>setAutomod({...automod,enabled:e.target.checked})}/> Enable automatic moderation</label>
+    <label>Banned words (one per line)<textarea className="form-input" rows={6} value={words} onChange={e=>setWords(e.target.value)} placeholder={"word one\nword two"}/></label>
+    <div className="action-grid">
+      <label className="toggle-row"><input type="checkbox" checked={automod.blockLinks} onChange={e=>setAutomod({...automod,blockLinks:e.target.checked})}/> Delete links (http/https and discord.gg)</label>
+      <label className="toggle-row"><input type="checkbox" checked={automod.antiSpam} onChange={e=>setAutomod({...automod,antiSpam:e.target.checked})}/> Detect message bursts</label>
+      <label>Maximum messages<input className="form-input" type="number" min="2" max="15" value={automod.maxMessages} onChange={e=>setAutomod({...automod,maxMessages:Number(e.target.value)})}/></label>
+      <label>Time window (seconds)<input className="form-input" type="number" min="2" max="30" value={automod.windowSeconds} onChange={e=>setAutomod({...automod,windowSeconds:Number(e.target.value)})}/></label>
+    </div>
+    <div className="divider"/>
+    <h2>Temporary voice rooms</h2><p className="muted-text">When a member joins the lobby, Noise Bot creates a private room and moves them into it. Empty temporary rooms are deleted.</p>
+    <div className="action-grid">
+      <label>Voice lobby<select className="form-input" value={lobby} onChange={e=>setLobby(e.target.value)}><option value="">Disabled</option>{channels.filter(c=>c.type===2).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      <label>Room category<select className="form-input" value={category} onChange={e=>setCategory(e.target.value)}><option value="">No category</option>{channels.filter(c=>c.type===4).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+    </div>
+    <button className="action-submit" disabled={busy} onClick={()=>void saveSettings()}>{busy?"Saving…":"Save automation settings"}</button>
+    {message&&<div className="action-success">{message}</div>}
+    <p className="warning">Required: enable Message Content Intent in Discord Developer Portal, then redeploy the bot. Grant Manage Messages, Manage Channels and Move Members to the bot. Existing voice rooms can be selected as the lobby.</p>
+  </section>;
+  return <section className="action-panel">
+    <div className="section-head"><div><h2>Schedule a post or announcement</h2><p>Queued messages are sent by the bot when it is online at the scheduled time.</p></div></div>
+    <div className="action-grid">
+      <label>Destination channel<select className="form-input" value={channelId} onChange={e=>setChannelId(e.target.value)}>{channels.filter(c=>c.type===0||c.type===5).map(c=><option key={c.id} value={c.id}>#{c.name}</option>)}</select></label>
+      <label>Send at (your local time)<input className="form-input" type="datetime-local" value={sendAt} onChange={e=>setSendAt(e.target.value)}/></label>
+    </div>
+    <label>Message<textarea className="form-input" rows={5} maxLength={2000} value={content} onChange={e=>setContent(e.target.value)}/></label>
+    <button className="action-submit" disabled={busy||!channelId||!content.trim()||!sendAt||new Date(sendAt).getTime()<Date.now()+60000} onClick={()=>void schedulePost()}>{busy?"Saving…":"Schedule announcement"}</button>
+    {message&&<div className="action-success">{message}</div>}
+    <h2>Pending scheduled posts</h2>
+    <div className="table-wrap"><table><thead><tr><th>Channel</th><th>Message</th><th>Scheduled time</th><th></th></tr></thead><tbody>{schedules.map(job=><tr key={job.id}><td>{channels.find(c=>c.id===job.channelId)?.name??job.channelId}</td><td>{job.content}</td><td>{new Date(job.sendAt).toLocaleString()}</td><td><button className="text-button" disabled={busy} onClick={()=>void cancel(job.id)}>Cancel</button></td></tr>)}{!schedules.length&&<EmptyRow text="No scheduled messages."/></tbody></table></div>
+    <p className="warning">Render Free can sleep while idle. Scheduled delivery cannot be guaranteed unless the bot worker is awake at send time.</p>
+  </section>;
+}
+function ToolsPanel({channels}:{channels:Array<{id:string;name:string;type:number}>}) {
+  const [query,setQuery]=useState("");
+  const [members,setMembers]=useState<Array<{id:string;username:string;globalName:string|null;bot:boolean}>>([]);
+  const [userId,setUserId]=useState("");
+  const [channelId,setChannelId]=useState("");
+  const [after,setAfter]=useState("");
+  const [before,setBefore]=useState("");
+  const [scanLimit,setScanLimit]=useState("1000");
+  const [message,setMessage]=useState("");
+  const [busy,setBusy]=useState(false);
+  async function search() {
+    setBusy(true);setMessage("");
+    try { const data=await api<{members:Array<{id:string;username:string;globalName:string|null;bot:boolean}>}>("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"search-members",query})});setMembers(data.members); }
+    catch(e){setMessage(e instanceof Error?e.message:"Member search failed.");}finally{setBusy(false);}
+  }
+  async function purge() {
+    if(!window.confirm("Permanently delete the selected user's messages matching this filter? This cannot be undone.")) return;
+    setBusy(true);setMessage("");
+    try { const result=await api<{scanned:number;matched:number;deleted:number;failed:number;skipped:number;scanLimitReached:boolean}>("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"purge-user",userId,channelId:channelId||null,after:after||null,before:before||null,scanLimit:Number(scanLimit)})});setMessage(`Cleanup complete · scanned ${result.scanned} · matched ${result.matched} · deleted ${result.deleted} · failed ${result.failed} · skipped channels ${result.skipped}${result.scanLimitReached?" · scan limit reached":""}`); }
+    catch(e){setMessage(e instanceof Error?e.message:"Message cleanup failed.");}finally{setBusy(false);}
+  }
+  return <section className="action-panel">
+    <div className="section-head"><div><h2>Member search</h2><p>Find server members by username or display name.</p></div></div>
+    <div className="action-grid"><label>Search members<input className="form-input" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Enter at least 2 characters"/></label><div className="align-end"><button className="action-submit" disabled={busy||query.trim().length<2} onClick={()=>void search()}>Search members</button></div></div>
+    <div className="member-results">{members.map(member=><button key={member.id} className={"member-result "+(userId===member.id?"selected":"")} onClick={()=>setUserId(member.id)}><b>{member.globalName||member.username}</b><small>{member.username} · {member.id}{member.bot?" · Bot":""}</small></button>)}</div>
+    <div className="divider"/>
+    <h2>Delete a user's messages</h2><p className="muted-text">Scans up to 5,000 recent messages. Older messages are deleted individually. Discord's API limits bulk deletion of messages older than 14 days, but individual deletion may still be attempted.</p>
+    <div className="action-grid">
+      <label>Discord user ID<input className="form-input" value={userId} onChange={e=>setUserId(e.target.value)} placeholder="Select a member or enter an ID"/></label>
+      <label>Channel scope<select className="form-input" value={channelId} onChange={e=>setChannelId(e.target.value)}><option value="">All accessible text channels</option>{channels.filter(c=>c.type===0||c.type===5).map(c=><option key={c.id} value={c.id}>#{c.name}</option>)}</select></label>
+      <label>After (inclusive)<input className="form-input" type="date" value={after} onChange={e=>setAfter(e.target.value)}/></label>
+      <label>Before (exclusive)<input className="form-input" type="date" value={before} onChange={e=>setBefore(e.target.value)}/></label>
+      <label>Maximum messages to scan<input className="form-input" type="number" min="1" max="5000" value={scanLimit} onChange={e=>setScanLimit(e.target.value)}/></label>
+    </div>
+    <button className="action-submit" disabled={busy||!/^\d{17,20}$/.test(userId)||Number(scanLimit)<1||Number(scanLimit)>5000||(after&&before&&after>=before)} onClick={()=>void purge()}>{busy?"Working…":"Preview and delete matching messages"}</button>
+    {message&&<div className="action-success">{message}</div>}
+  </section>;
+}
+
 function CaseTable({ cases }: { cases: Case[] }) {
   return <div className="table-wrap"><table><thead><tr><th>Case</th><th>Action</th><th>Member ID</th><th>Reason</th><th>Date</th></tr></thead><tbody>{cases.map(item => <tr key={item.id}><td>#{item.caseNumber}</td><td><span className="type">{item.type}</span></td><td>{item.targetId}</td><td className="reason">{item.reason}</td><td>{new Date(item.createdAt).toLocaleString()}</td></tr>)}{!cases.length && <EmptyRow text="No moderation records found. Connect the database to display case history."/>}</tbody></table></div>;
 }
