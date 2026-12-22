@@ -1,14 +1,14 @@
 # Noise Bot feature status
 
 ## Implemented in the current branch
-- Slash commands: /ping, /warn, /warnings, /timeout, /untimeout, /kick, /ban, /unban and /purge-user.
+- Slash commands: /ping, /warn, /warnings, /timeout, /untimeout, /kick, /ban, /unban and /purge-user, /self-role.
 - Permission and role-hierarchy checks, case history and audit metadata.
 - User-message cleanup from slash command with channel/server scope, date filters, scan cap, preview and confirmation.
 - Dashboard OAuth, guild permission checks, overview, moderation cases and audit history.
 - Dashboard moderation actions: warn, timeout, kick, ban, untimeout and unban.
 - Send channel posts and publish announcement-channel messages.
 - Create roles, assign/remove roles, create text/announcement/category/voice channels.
-- Configurable banned-word, link and message-burst deletion. Message bodies are not written to the audit database.
+- Configurable banned-word, link, message-burst and repeated-message deletion. Message bodies are not written to the audit database.
 - Temporary voice rooms from a configured lobby; empty rooms are deleted.
 - Persistent scheduled message queue and dashboard scheduling/cancellation.
 - Dashboard member search, bulk timeout/kick/ban, message edit/delete tools, and user-message deletion by user, channel and date range.
