@@ -34,7 +34,7 @@ async function logToModChannel(guildId: string, actorId: string, action: string,
     const response = await discord(`/guilds/${guildId}/channels`, config.botToken);
     if (!response.ok) throw new Error("Could not fetch server channels for action logging.");
     const channels = await response.json() as any[];
-    const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[\\uFE0E\\uFE0F]/g, "").replace(/[^a-z0-9]+/g, "");
+    const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[\uFE0E\uFE0F]/g, "").replace(/[^a-z0-9]+/g, "");
     const expected = normalize("🛠〢ᴍᴏᴅꜱ-logs");
     const channel = channels.find((item) => (item.type === 0 || item.type === 5) && (
       normalize(String(item.name ?? "")) === expected ||
