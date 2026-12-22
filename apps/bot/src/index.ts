@@ -182,9 +182,9 @@ client.on(Events.MessageCreate, async (message) => {
       for (const [entryKey, entry] of repeatedMessages) if (now - entry.timestamp > 60_000) repeatedMessages.delete(entryKey);
     }
     const repeated = config.repeatMessage === true && normalized.length > 0 && repeatCount >= Math.max(2, config.maxRepeats ?? 3);
-    if (!banned && !link && !spam && !repeated) return;
+    if (!banned && !link && !spam && !repeated && !mentionSpam) return;
     await message.delete().catch(() => undefined);
-    const reason = banned ? "Blocked word (" + (blockedTerm ?? "built-in/custom") + ")" : link ? "Blocked link" : repeated ? "Repeated message" : "Anti-spam";
+    const reason = banned ? "Blocked word (" + (blockedTerm ?? "built-in/custom") + ")" : link ? "Blocked link" : mentionSpam ? "Mention spam" : repeated ? "Repeated message" : "Anti-spam";
     await recordCase(message.guild.id, message.author.id, client.user?.id ?? "0", "AUTOMOD_DELETE", reason, {
       channelId: message.channelId, rule: reason
     }).catch((error) => console.error("Automod audit failed", error));
@@ -193,7 +193,50 @@ client.on(Events.MessageCreate, async (message) => {
   }
 });
 
+const recentJoins = new Map<string, number[]>();
 client.on(Events.GuildMemberAdd, async (member) => {
+  try {
+    const settings = await prisma.guildSettings.findUnique({ where: { guildId: member.guild.id } });
+    const config = (settings?.automod ?? {}) as { welcomeEnabled?: boolean; welcomeRules?: string; antiRaid?: boolean };
+    await sendBotActionLog(member.guild, "MEMBER_JOINED", client.user?.id ?? "0", "New member joined: " + member.user.tag + " (" + member.id + ").", member.id).catch(() => undefined);
+    const now = Date.now();
+    const joins = (recentJoins.get(member.guild.id) ?? []).filter((time) => now - time < 30_000);
+    joins.push(now);
+    recentJoins.set(member.guild.id, joins);
+    if (config.antiRaid === true && joins.length >= 8) {
+      await sendBotActionLog(member.guild, "ANTI_RAID_JOIN_BURST", client.user?.id ?? "0", "Join burst detected: " + joins.length + " members joined within 30 seconds. No automatic bans or kicks were applied.", member.id).catch(() => undefined);
+    }
+    if (config.welcomeEnabled !== true || !config.welcomeRules?.trim()) return;
+    const message = [
+      `Welcome to **${member.guild.name}**, ${member.user.username}!`,
+      "",
+      "Please read and follow our server rules:",
+      config.welcomeRules.trim(),
+      "",
+      "If you have questions, please contact a moderator."
+    ].join("\\n");
+    await member.send({ content: message, allowedMentions: { parse: [] } });
+    await sendBotActionLog(member.guild, "WELCOME_DM_SENT", client.user?.id ?? "0", "Welcome rules DM delivered to " + member.user.tag + ".", member.id).catch((error) => console.error("Welcome DM log failed", error));
+  } catch (error) {
+    console.warn(`Member join automation failed for ${member.id}.`, error);
+  }
+});
+
+client.on(Events.GuildMemberRemove, async (member) => {
+  await sendBotActionLog(member.guild, "MEMBER_LEFT", client.user?.id ?? "0", "Member left: " + member.user.tag + " (" + member.id + ").", member.id).catch((error) => console.error("Member leave log failed", error));
+});
+
+client.on(Events.MessageDelete, async (message) => {
+  if (!message.guild || message.author?.bot) return;
+  await sendBotActionLog(message.guild, "MESSAGE_DELETED", client.user?.id ?? "0", "Message deleted · Channel <#" + message.channelId + "> · Message ID " + message.id + ".", message.author?.id).catch(() => undefined);
+});
+
+client.on(Events.MessageUpdate, async (oldMessage, newMessage) => {
+  if (!newMessage.guild || newMessage.author?.bot) return;
+  await sendBotActionLog(newMessage.guild, "MESSAGE_EDITED", client.user?.id ?? "0", "Message edited · Channel <#" + newMessage.channelId + "> · Message ID " + newMessage.id + ".", newMessage.author?.id).catch(() => undefined);
+});
+
+
   try {
     const settings = await prisma.guildSettings.findUnique({ where: { guildId: member.guild.id } });
     const config = (settings?.automod ?? {}) as { welcomeEnabled?: boolean; welcomeRules?: string };
@@ -804,6 +847,16 @@ client.on(Events.InteractionCreate, async (interaction) => {
         }).catch((error) => console.error("Automod settings audit failed", error));
         await sendBotActionLog(guild, "AUTOMOD_SETTINGS_UPDATED", actorId, "Automatic moderation configuration changed: " + subcommand + ". Blocked words: " + (next.bannedWords ?? []).length).catch((error) => console.error("Automod settings log failed", error));
       };
+
+      if (subcommand === "mention-enable" || subcommand === "mention-disable" || subcommand === "raid-enable" || subcommand === "raid-disable") {
+        const next = { ...config,
+          mentionSpam: subcommand === "mention-enable" ? true : subcommand === "mention-disable" ? false : config.mentionSpam,
+          antiRaid: subcommand === "raid-enable" ? true : subcommand === "raid-disable" ? false : config.antiRaid
+        };
+        await saveConfig(next);
+        await interaction.reply({ content: subcommand.startsWith("mention-") ? "Mention-spam protection " + (next.mentionSpam ? "enabled" : "disabled") + "." : "Join-burst raid alerts " + (next.antiRaid ? "enabled" : "disabled") + ".", ephemeral: true });
+        return;
+      }
 
       if (subcommand === "enable" || subcommand === "disable") {
         const enabled = subcommand === "enable";
