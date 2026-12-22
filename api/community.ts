@@ -17,7 +17,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const sql = neon(url);
     if (req.method === "GET") {
       const kind = typeof req.query.kind === "string" ? req.query.kind : "";
-      const allowed = ["TICKET", "SUGGESTION", "REPORT", "POLL", "APPEAL", "GIVEAWAY"];
+      const allowed = ["TICKET", "SUGGESTION", "REPORT", "POLL", "APPEAL", "GIVEAWAY", "MOD_NOTE"];
       const rows = kind && allowed.includes(kind)
         ? await sql`SELECT id, kind, status, title, content, "creatorId", "targetId", "channelId", "createdAt", metadata FROM "CommunityItem" WHERE "guildId" = ${access.guildId} AND kind = ${kind} ORDER BY "createdAt" DESC LIMIT 100`
         : await sql`SELECT id, kind, status, title, content, "creatorId", "targetId", "channelId", "createdAt", metadata FROM "CommunityItem" WHERE "guildId" = ${access.guildId} ORDER BY "createdAt" DESC LIMIT 100`;
