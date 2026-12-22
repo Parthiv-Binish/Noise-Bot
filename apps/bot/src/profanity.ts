@@ -23,12 +23,12 @@ const MALAYALAM = [
 
 const MANGLISH = [
   "myre", "myru", "maire", "mayire", "mairu", "myran", "myrane",
-  "poor", "poori", "poori mon", "poorimon", "poorimol",
+  "poori", "poori mon", "poorimon", "poorimol",
   "kunna", "kunnay", "kunnam", "kunna mon", "kunnamon",
   "kuthi", "koothi", "koothara", "punda", "pundachi",
   "thayoli", "thayolee", "thayoliye", "oomb", "oombi", "oomban",
   "oompathi", "moochi", "moonji", "kazhuveri", "nayinte mon",
-  "nayintemon", "panni", "theettam"
+  "nayintemon", "theettam"
 ];
 
 const LEET: Record<string, string> = {
@@ -41,11 +41,11 @@ function normalize(value: string): string {
     .normalize("NFKC")
     .toLocaleLowerCase()
     .replace(/[0134578!@$]/g, (char) => LEET[char] ?? char)
-    .replace(/(.)\\1{2,}/gu, "$1$1")
-    .replace(/[\\u200B-\\u200D\\uFEFF]/g, "")
-    .replace(/[^\\p{L}\\p{N}]+/gu, " ")
+    .replace(/(.)\1{2,}/gu, "$1$1")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
-    .replace(/\\s+/g, " ");
+    .replace(/\s+/g, " ");
 }
 
 const TERMS = [...ENGLISH, ...MALAYALAM, ...MANGLISH]
@@ -70,7 +70,7 @@ export function findProfanity(input: string): string | null {
   }
 
   // Catch attempts to evade the filter with spaces or punctuation between letters.
-  const compact = normalized.replace(/\\s+/g, "");
+  const compact = normalized.replace(/\s+/g, "");
   for (const term of SINGLE_WORDS) {
     if (term.length >= 4 && compact.includes(term)) return term;
   }
