@@ -242,7 +242,7 @@ async function dispatchDailyCommunityMessages() {
       const sent = { ...(config.communityLastSent ?? {}) } as Record<string, string>;
       let changed = false;
       if (clock === config.communityMorningTime && sent.morning !== today) {
-        await channel.send({ content: "☀️ **Good morning, everyone!**\n\nA fresh day, a fresh start. Stay positive, support one another, and make today a good one. Have an amazing day, Noise family! ❤️", allowedMentions: { parse: [] } });
+        await channel.send({ content: "☀️ **Good morning, everyone!**\n\nA fresh day, a fresh start. Stay positive, support one another, and make today a good one. Have an amazing day, community! ❤️", allowedMentions: { parse: [] } });
         sent.morning = today; changed = true;
       }
       if (clock === config.communityEveningTime && sent.evening !== today) {
@@ -258,7 +258,7 @@ async function dispatchDailyCommunityMessages() {
       const [month, day] = today.slice(5).split("-");
       for (const [userId, birthday] of Object.entries(birthdays)) {
         if (birthday !== month + "-" + day || birthdaySent[userId] === today) continue;
-        await channel.send({ content: "🎂🎉 **Happy Birthday, <@" + userId + ">!**\n\nThe whole Noise community wishes you happiness, good health, success, and an unforgettable year ahead. Have an amazing birthday! ❤️", allowedMentions: { users: [userId] } });
+        await channel.send({ content: "🎂🎉 **Happy Birthday, <@" + userId + ">!**\n\nThe whole community wishes you happiness, good health, success, and an unforgettable year ahead. Have an amazing birthday! ❤️", allowedMentions: { users: [userId] } });
         birthdaySent[userId] = today;
         const next = { ...config, birthdayLastSent: birthdaySent };
         await prisma.guildSettings.update({ where: { guildId: guild.id }, data: { automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject } });
@@ -412,8 +412,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const config = (current?.automod ?? {}) as Record<string, any>;
       if (sub === "setup-daily") {
         const channel = interaction.options.getChannel("channel", true);
-        const morning = interaction.options.getString("morning", true);
-        const evening = interaction.options.getString("evening", true);
+        const morning = interaction.options.getString("morning") ?? "08:00";
+        const evening = interaction.options.getString("evening") ?? "19:00";
         const valid = (value: string) => /^([01]\\d|2[0-3]):[0-5]\\d$/.test(value);
         if (!valid(morning) || !valid(evening) || morning === evening) {
           await interaction.reply({ content: "Use two different 24-hour times, such as 08:00 and 19:00 (India time).", ephemeral: true }); return;
@@ -428,8 +428,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await interaction.reply({ content: "Automatic morning/evening greetings and birthday announcements are disabled.", ephemeral: true }); return;
       }
       const custom = interaction.options.getString("message")?.trim();
-      const text = custom ? "💖 **A little appreciation for our Noise family**\n\n" + custom : "💖 **A big shout-out to our Noise family!**\n\nThank you to everyone who makes this community special — the people who chat, help others, welcome newcomers, share laughs, support events, and keep the good vibes alive. Every one of you helps make this server what it is. We appreciate you. Stay awesome, Noise family! ❤️";
-      await guild.channels.fetch(interaction.channelId).then(async (ch) => { if (ch?.isTextBased() && "send" in ch) await ch.send({ content: text, allowedMentions: { parse: [] } }); });
+      const text = custom ? "💖 **A little appreciation for our community**\n\n" + custom : "💖 **A big shout-out to our community!**\n\nThank you to everyone who makes this community special — the people who chat, help others, welcome newcomers, share laughs, support events, and keep the good vibes alive. Every one of you helps make this server what it is. We appreciate you. Stay awesome, community! ❤️";
+      await guild.channels.fetch(interaction.options.getChannel("channel")?.id ?? interaction.channelId).then(async (ch) => { if (ch?.isTextBased() && "send" in ch) await ch.send({ content: text, allowedMentions: { parse: [] } }); });
       await interaction.reply({ content: "Appreciation message posted.", ephemeral: true }); return;
     }
     if (interaction.commandName === "birthday") {
@@ -448,8 +448,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       } else {
         if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) { await interaction.reply({ content: "Only server managers can post a birthday wish for another member.", ephemeral: true }); return; }
         const member = interaction.options.getUser("member", true);
-        const channel = await guild.channels.fetch(interaction.channelId);
-        if (channel?.isTextBased() && "send" in channel) await channel.send({ content: "🎂🎉 **Happy Birthday, " + member.toString() + "!**\n\nWishing you happiness, success, good health, and an amazing year ahead. Have a fantastic day from all of us in the Noise family! ❤️", allowedMentions: { users: [member.id] } });
+        const channel = await guild.channels.fetch(interaction.options.getChannel("channel")?.id ?? interaction.channelId);
+        if (channel?.isTextBased() && "send" in channel) await channel.send({ content: "🎂🎉 **Happy Birthday, " + member.toString() + "!**\n\nWishing you happiness, success, good health, and an amazing year ahead. Have a fantastic day from all of us in the community! ❤️", allowedMentions: { users: [member.id] } });
         await interaction.reply({ content: "Birthday wish posted.", ephemeral: true }); return;
       }
       const next = { ...config, memberBirthdays: birthdays };
