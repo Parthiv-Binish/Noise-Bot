@@ -201,9 +201,24 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
   }
   useEffect(()=>{ void load().catch(e=>setMessage(e.message)); },[]);
   async function saveSettings() {
-    if(automod.communityDailyEnabled && (!automod.communityChannelId || automod.communityMorningTime===automod.communityEveningTime)) { setMessage("Choose a community channel and two different greeting times."); return; }
+    const settingsToSave = { ...automod };
+    if (settingsToSave.communityDailyEnabled) {
+      if (!settingsToSave.communityChannelId) { setMessage("Choose a community message channel."); return; }
+      const validTime = (value: string) => /^([01]\\d|2[0-3]):[0-5]\\d$/.test(value);
+      if (!validTime(settingsToSave.communityMorningTime) || !validTime(settingsToSave.communityEveningTime)) {
+        setMessage("Enter valid 24-hour greeting times (HH:MM, India time).");
+        return;
+      }
+      // Recover safely if an earlier save left both fields at the same value.
+      // Keep the morning value the user selected and restore the evening default.
+      if (settingsToSave.communityMorningTime === settingsToSave.communityEveningTime) {
+        if (settingsToSave.communityMorningTime === "19:00") settingsToSave.communityMorningTime = "08:00";
+        else settingsToSave.communityEveningTime = "19:00";
+        setAutomod(settingsToSave);
+      }
+    }
     setBusy(true); setMessage("");
-    try { await api("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-settings",automod:{...automod,bannedWords:words.split("\n").map(x=>x.trim()).filter(Boolean)},tempVoiceLobbyId:lobby||null,tempVoiceCategoryId:category||null,selfRoleIds})}); setMessage("Settings saved. The bot will apply them on the next event."); }
+    try { await api("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-settings",automod:{...settingsToSave,bannedWords:words.split("\\n").map(x=>x.trim()).filter(Boolean)},tempVoiceLobbyId:lobby||null,tempVoiceCategoryId:category||null,selfRoleIds})}); setMessage("Settings saved. The bot will apply them on the next event."); }
     catch(e){setMessage(e instanceof Error?e.message:"Could not save settings.");} finally{setBusy(false);}
   }
   async function schedulePost() {
