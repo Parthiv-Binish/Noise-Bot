@@ -37,7 +37,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === "GET") {
       const [settings, schedules] = await Promise.all([
         db`SELECT "automod", "tempVoiceLobbyId", "tempVoiceCategoryId", "selfRoleIds" FROM "GuildSettings" WHERE "guildId" = ${access.guildId} LIMIT 1`,
-        db`SELECT id, "channelId", content, "sendAt", "createdAt" FROM "ScheduledMessage" WHERE "guildId" = ${access.guildId} AND "sentAt" IS NULL ORDER BY "sendAt" ASC LIMIT 50`
+        db`SELECT id, "channelId", content, "sendAt", "repeatEveryMinutes", "createdAt" FROM "ScheduledMessage" WHERE "guildId" = ${access.guildId} AND "sentAt" IS NULL ORDER BY "sendAt" ASC LIMIT 50`
       ]);
       return res.status(200).json({ settings: settings[0] ?? { automod: { enabled: false, bannedWords: [], blockLinks: false, antiSpam: false, maxMessages: 5, windowSeconds: 5 }, tempVoiceLobbyId: null, tempVoiceCategoryId: null, selfRoleIds: [] }, schedules });
     }
@@ -70,12 +70,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const channelId = String(body.channelId ?? "");
       const content = String(body.content ?? "").trim();
       const sendAt = new Date(body.sendAt);
+      const repeatEveryMinutes = body.repeatEveryMinutes === null || body.repeatEveryMinutes === undefined || body.repeatEveryMinutes === "" ? null : Number(body.repeatEveryMinutes);
+      if (repeatEveryMinutes !== null && ![60, 1440, 10080].includes(repeatEveryMinutes)) return fail(res, 400, "Recurrence must be hourly, daily, or weekly.");
       if (!ID.test(channelId) || !content || content.length > 2000 || !Number.isFinite(sendAt.getTime()) || sendAt.getTime() < Date.now() + 60000 || sendAt.getTime() > Date.now() + 365 * 86400000) return fail(res, 400, "Choose a channel, message and future send time (at least 1 minute, within 1 year).");
       const ch = await discord(`/channels/${channelId}`, config.botToken);
       if (!ch.ok) return fail(res, 400, "The bot cannot access that channel.");
       const channelInfo = await ch.json() as any;
       if (channelInfo.guild_id !== access.guildId || ![0, 5].includes(channelInfo.type)) return fail(res, 400, "Choose a text or announcement channel in this server.");
-      await db`INSERT INTO "ScheduledMessage" ("id", "guildId", "channelId", content, "sendAt", "createdBy") VALUES (${crypto.randomUUID()}, ${access.guildId}, ${channelId}, ${content}, ${sendAt.toISOString()}, ${access.session.userId})`;
+      await db`INSERT INTO "ScheduledMessage" ("id", "guildId", "channelId", content, "sendAt", "repeatEveryMinutes", "createdBy") VALUES (${crypto.randomUUID()}, ${access.guildId}, ${channelId}, ${content}, ${sendAt.toISOString()}, ${repeatEveryMinutes}, ${access.session.userId})`;
       return res.status(200).json({ success: true });
     }
     if (body.action === "cancel-schedule") {
