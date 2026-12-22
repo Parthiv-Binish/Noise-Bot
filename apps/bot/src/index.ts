@@ -15,6 +15,7 @@ import {
 } from "discord.js";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { commandDefinitions } from "./commands.js";
+import { BUILTIN_BADWORD_COUNT, findBlockedTerm } from "./badwords.js";
 
 const prisma = new PrismaClient();
 const token = process.env.DISCORD_TOKEN;
@@ -139,7 +140,8 @@ client.on(Events.MessageCreate, async (message) => {
     };
     if (!config.enabled) return;
     const content = message.content.toLowerCase();
-    const banned = (config.bannedWords ?? []).some((word) => word && content.includes(word.toLowerCase()));
+    const blockedTerm = findBlockedTerm(message.content, config.bannedWords ?? []);
+    const banned = blockedTerm !== null;
     const link = config.blockLinks === true && /https?:\/\/|discord\.gg\//i.test(message.content);
     const key = message.guild.id + ":" + message.author.id;
     const now = Date.now();
@@ -158,7 +160,7 @@ client.on(Events.MessageCreate, async (message) => {
     const repeated = config.repeatMessage === true && normalized.length > 0 && repeatCount >= Math.max(2, config.maxRepeats ?? 3);
     if (!banned && !link && !spam && !repeated) return;
     await message.delete().catch(() => undefined);
-    const reason = banned ? "Blocked word" : link ? "Blocked link" : repeated ? "Repeated message" : "Anti-spam";
+    const reason = banned ? "Blocked word (" + (blockedTerm ?? "built-in/custom") + ")" : link ? "Blocked link" : repeated ? "Repeated message" : "Anti-spam";
     await recordCase(message.guild.id, message.author.id, client.user?.id ?? "0", "AUTOMOD_DELETE", reason, {
       channelId: message.channelId, rule: reason
     }).catch((error) => console.error("Automod audit failed", error));
@@ -738,7 +740,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const listing = words.length
           ? words.map((word, index) => `${index + 1}. \`${word}\``).join("\n")
           : "No blocked words configured.";
-        await interaction.reply({ content: `**Blocked words (${words.length}/100)**\\n${listing}`, ephemeral: true });
+        await interaction.reply({ content: `**Custom blocked words (${words.length}/100)**\\n${listing}\\n\\nBuilt-in multilingual profanity pack: **${BUILTIN_BADWORD_COUNT} terms** (English, Malayalam script/Manglish, Hindi/Hinglish, Tamil and Telugu).`, ephemeral: true });
         return;
       }
 
@@ -747,7 +749,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
           content: [
             "**Noise Bot AutoMod Status**",
             `Filter: **${config.enabled ? "Enabled" : "Disabled"}**`,
-            `Blocked words: **${words.length}**`,
+            `Built-in multilingual terms: **${BUILTIN_BADWORD_COUNT}**`,
+            `Custom blocked words: **${words.length}**`,
             `Link filter: **${config.blockLinks ? "Enabled" : "Disabled"}**`,
             `Anti-spam: **${config.antiSpam ? "Enabled" : "Disabled"}**`,
             `Repeated messages: **${config.repeatMessage ? "Enabled" : "Disabled"}**`
