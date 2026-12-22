@@ -1,23 +1,23 @@
 # Noise Bot
 
-Custom Discord server management bot with slash commands, persistent moderation records and a web dashboard foundation.
+A Discord community-management bot with permission-checked moderation commands, persistent case history and a responsive dashboard foundation.
 
-## Included in this repository
+## Current implementation
 
-- Discord.js v14 bot: `/ping`, `/warn`, `/warnings`, `/timeout`, `/kick`, `/ban`, `/purge-user`.
-- PostgreSQL + Prisma schema for moderation cases and audit events.
-- Confirm-before-delete workflow for current-channel user-message cleanup.
-- React + Vite responsive dashboard shell.
-- Setup, feature roadmap and security documentation.
+- Discord.js v14 bot with `/ping`, `/warn`, `/warnings`, `/timeout`, `/kick`, `/ban` and `/purge-user`.
+- PostgreSQL persistence through Prisma for moderation cases and audit events.
+- Moderator and bot role-hierarchy checks before member actions.
+- Destructive message cleanup is bounded, previewed and confirmed by the initiating moderator.
+- React + Vite dashboard preview. It is not yet an authenticated control panel.
 
-## Structure
+## Repository layout
 
-- `apps/bot` — Discord bot and slash-command registration.
-- `apps/dashboard` — React + Vite dashboard starter.
-- `packages/database` — Prisma schema and shared database client.
-- `docs` — setup, security and feature roadmap.
+- `apps/bot` — Discord gateway worker and slash commands.
+- `apps/dashboard` — React + Vite dashboard.
+- `packages/database` — Prisma schema and database scripts.
+- `docs` — setup, deployment and security notes.
 
-## Quick start
+## Local setup
 
 Requirements: Node.js 20+, npm 10+, PostgreSQL and a Discord application.
 
@@ -30,26 +30,29 @@ npm run deploy:commands
 npm run dev:bot
 ```
 
-Configure `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, optional `DISCORD_GUILD_ID` and `DATABASE_URL` in `.env`. See [docs/SETUP.md](docs/SETUP.md) for the Developer Portal setup. Run the dashboard with `npm run dev:dashboard`.
+Configure `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, optional `DISCORD_GUILD_ID` and `DATABASE_URL` in `.env`. Never commit secrets.
 
-## Message cleanup behavior
+Run the dashboard with `npm run dev:dashboard`; build it with `npm run build:dashboard`.
 
-`/purge-user` scans a bounded number of recent messages in the current text channel, previews the matches and requires a second confirmation from the moderator who started the operation. It bulk-deletes eligible messages and individually deletes messages older than Discord's 14-day bulk-delete window. Cross-channel cleanup is not enabled in this release.
+## Deployment status
 
-## Dashboard status
+The dashboard can be built as a static Vite site. The bot must run as a persistent worker (for example, a VPS systemd service or a Render background worker), not as a short-lived serverless function. Configure the secrets in the hosting provider.
 
-The dashboard is currently a frontend shell. Discord OAuth, authenticated API routes, live guild data and dashboard write controls are not implemented yet. It does not display fabricated server metrics.
+A successful GitHub push does not prove that the bot is deployed or connected to Discord. Verify the build, database migration and worker logs separately.
 
-## Safety principles
+## Message cleanup
 
-- Least-privilege permissions; never require Administrator by default.
-- Check moderator permissions, bot permissions and role hierarchy.
-- Preview and confirm destructive operations.
-- Record moderator, target, reason, scope and result; do not log deleted message bodies.
-- Keep secrets in environment variables, never in Git.
+`/purge-user` scans a bounded number of recent messages in the current channel, previews the match count and requires confirmation from the moderator who started the operation. Messages inside Discord's 14-day bulk-delete window are bulk deleted; older messages are individually deleted. Cross-channel cleanup is intentionally not enabled. Discord permissions and API rate limits still apply.
 
-See [docs/FEATURES.md](docs/FEATURES.md) for the roadmap and [docs/SECURITY.md](docs/SECURITY.md) for safeguards.
+## Not yet implemented
 
-## License
+- Discord OAuth2 login and secure dashboard sessions.
+- Authenticated backend API and live guild/member data.
+- Dashboard write controls.
+- Anti-raid, automated content moderation, tickets and scheduled cleanup.
 
-No license has been selected. All rights reserved by default until the repository owner adds one.
+Do not present the dashboard as a live management console until OAuth2, CSRF protection, per-request guild authorization and server-side permission checks are implemented.
+
+## Security
+
+See [docs/SECURITY.md](docs/SECURITY.md) and [docs/SETUP.md](docs/SETUP.md).
