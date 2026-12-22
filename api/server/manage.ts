@@ -22,6 +22,28 @@ async function discord(path: string, token: string, method: string, body?: unkno
   });
 }
 
+async function logToModChannel(guildId: string, actorId: string, action: string, details: string, targetId?: string) {
+  try {
+    const config = discordConfig();
+    const response = await discord(`/guilds/${guildId}/channels`, config.botToken, "GET");
+    if (!response.ok) throw new Error("Could not fetch server channels.");
+    const channels = await response.json() as any[];
+    const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[\uFE0E\uFE0F]/g, "").replace(/[^a-z0-9]+/g, "");
+    const expected = normalize("🛠〢ᴍᴏᴅꜱ-logs");
+    const channel = channels.find((item) => (item.type === 0 || item.type === 5) && (
+      normalize(String(item.name ?? "")) === expected ||
+      (normalize(String(item.name ?? "")).includes("mods") && normalize(String(item.name ?? "")).includes("logs")) ||
+      (normalize(String(item.name ?? "")).includes("mod") && normalize(String(item.name ?? "")).includes("logs"))
+    ));
+    if (!channel) throw new Error("Moderation log channel not found.");
+    const embed = { color: 0x5865F2, title: "Noise Bot · " + action.replaceAll("_", " "), description: details.slice(0, 4000),
+      fields: [{ name: "Performed by", value: "<@!" + actorId + ">", inline: true }, ...(targetId ? [{ name: "Target", value: "<@!" + targetId + ">", inline: true }] : [])],
+      timestamp: new Date().toISOString() };
+    const sent = await discord(`/channels/${channel.id}/messages`, config.botToken, "POST", { embeds: [embed], allowed_mentions: { parse: [] } });
+    if (!sent.ok) throw new Error("Discord rejected the log message.");
+  } catch (error) { console.error("Dashboard action log delivery failed", action, error); }
+}
+
 function fail(res: VercelResponse, status: number, message: string) {
   return res.status(status).json({ error: message });
 }
@@ -52,6 +74,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const published = await discord(`/channels/${channelId}/messages/${message.id}/crosspost`, config.botToken, "POST");
         if (!published.ok) return fail(res, 502, "Message was sent, but Discord could not publish it. Confirm this is an announcement channel.");
       }
+      await logToModChannel(access.guildId, access.session.userId, action === "publish-announcement" ? "DASHBOARD_ANNOUNCEMENT_PUBLISHED" : "DASHBOARD_MESSAGE_SENT", "Published message " + message.id + " in <#" + channelId + ">.");
       return res.status(200).json({ success: true, messageId: message.id, channelId, action });
     }
 
@@ -66,6 +89,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
       if (!created.ok) return fail(res, created.status === 403 ? 403 : 502, "Discord could not create the role. Check the bot's Manage Roles permission and role position.");
       const role = await created.json() as { id: string; name: string };
+      await logToModChannel(access.guildId, access.session.userId, "DASHBOARD_ROLE_CREATED", "Created role **" + role.name + "** (" + role.id + ").");
       return res.status(200).json({ success: true, role });
     }
 
@@ -76,6 +100,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!userId || !roleId || roleId === access.guildId) return fail(res, 400, "Valid member and non-everyone role IDs are required.");
       const result = await discord(`/guilds/${access.guildId}/members/${userId}/roles/${roleId}`, config.botToken, action === "assign-role" ? "PUT" : "DELETE");
       if (!result.ok) return fail(res, result.status === 403 ? 403 : result.status === 404 ? 404 : 502, "Discord rejected the role change. Check member, bot permissions and role hierarchy.");
+      await logToModChannel(access.guildId, access.session.userId, action === "assign-role" ? "DASHBOARD_ROLE_ASSIGNED" : "DASHBOARD_ROLE_REMOVED", (action === "assign-role" ? "Assigned role " : "Removed role ") + roleId + " " + (action === "assign-role" ? "to " : "from ") + "<@" + userId + ">.", userId);
       return res.status(200).json({ success: true, action, userId, roleId });
     }
 
@@ -96,6 +121,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const created = await discord(`/guilds/${access.guildId}/channels`, config.botToken, "POST", channelBody);
       if (!created.ok) return fail(res, created.status === 403 ? 403 : 502, "Discord could not create the channel. Check the bot's Manage Channels permission.");
       const channel = await created.json() as { id: string; name: string; type: number };
+      await logToModChannel(access.guildId, access.session.userId, "DASHBOARD_CHANNEL_CREATED", "Created channel **" + channel.name + "** (" + channel.id + "), type " + kind + ".");
       return res.status(200).json({ success: true, channel });
     }
 
@@ -105,6 +131,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!channelId) return fail(res, 400, "Select a valid channel.");
       const deleted = await discord(`/channels/${channelId}`, config.botToken, "DELETE");
       if (!deleted.ok) return fail(res, deleted.status === 403 ? 403 : 502, "Discord could not delete this channel.");
+      await logToModChannel(access.guildId, access.session.userId, "DASHBOARD_CHANNEL_DELETED", "Deleted channel ID " + channelId + ".");
       return res.status(200).json({ success: true, channelId });
     }
 
