@@ -301,6 +301,102 @@ client.on(Events.InteractionCreate, async (interaction) => {
   const actorId = interaction.user.id;
 
   try {
+    if (interaction.commandName === "tempvoice") {
+      if (!hasPermission(interaction, PermissionFlagsBits.ManageChannels)) {
+        await interaction.reply({ content: "You need Manage Channels permission.", ephemeral: true });
+        return;
+      }
+      const subcommand = interaction.options.getSubcommand();
+      const current = await prisma.guildSettings.findUnique({ where: { guildId: guild.id } });
+      if (subcommand === "configure") {
+        const lobby = interaction.options.getChannel("lobby", true);
+        const category = interaction.options.getChannel("category");
+        await prisma.guildSettings.upsert({
+          where: { guildId: guild.id },
+          create: { guildId: guild.id, tempVoiceLobbyId: lobby.id, tempVoiceCategoryId: category?.id ?? null },
+          update: { tempVoiceLobbyId: lobby.id, tempVoiceCategoryId: category?.id ?? null }
+        });
+        await interaction.reply({ content: `Temporary voice rooms enabled. Lobby: <#${lobby.id}>.${category ? ` Category: <#${category.id}>.` : ""}`, ephemeral: true });
+        return;
+      }
+      if (subcommand === "disable") {
+        await prisma.guildSettings.upsert({
+          where: { guildId: guild.id }, create: { guildId: guild.id },
+          update: { tempVoiceLobbyId: null, tempVoiceCategoryId: null }
+        });
+        await interaction.reply({ content: "Temporary voice room creation is now disabled.", ephemeral: true });
+        return;
+      }
+      await interaction.reply({
+        content: `Temporary voice lobby: ${current?.tempVoiceLobbyId ? `<#${current.tempVoiceLobbyId}>` : "Disabled"}\\nCategory: ${current?.tempVoiceCategoryId ? `<#${current.tempVoiceCategoryId}>` : "None"}`,
+        ephemeral: true
+      });
+      return;
+    }
+
+    if (interaction.commandName === "role") {
+      if (!hasPermission(interaction, PermissionFlagsBits.ManageRoles)) {
+        await interaction.reply({ content: "You need Manage Roles permission.", ephemeral: true });
+        return;
+      }
+      const subcommand = interaction.options.getSubcommand();
+      const targetUser = interaction.options.getUser("member", true);
+      const role = interaction.options.getRole("role", true);
+      const [member, actor, botMember] = await Promise.all([
+        guild.members.fetch(targetUser.id), guild.members.fetch(actorId), guild.members.fetchMe()
+      ]);
+      if (role.managed || !role.editable || !botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+        await interaction.reply({ content: "I cannot manage that role. Check my Manage Roles permission and role hierarchy.", ephemeral: true });
+        return;
+      }
+      if (actorId !== guild.ownerId && role.comparePositionTo(actor.roles.highest) >= 0) {
+        await interaction.reply({ content: "Your highest role must be above the role you want to manage.", ephemeral: true });
+        return;
+      }
+      if (member.id === guild.ownerId || (actorId !== guild.ownerId && member.roles.highest.comparePositionTo(actor.roles.highest) >= 0)) {
+        await interaction.reply({ content: "You cannot manage a member with an equal or higher role.", ephemeral: true });
+        return;
+      }
+      if (subcommand === "add") {
+        await member.roles.add(role, `Role assigned by ${interaction.user.tag}`);
+      } else {
+        await member.roles.remove(role, `Role removed by ${interaction.user.tag}`);
+      }
+      await prisma.auditEvent.create({ data: {
+        guildId: guild.id, actorId, targetId: member.id,
+        action: subcommand === "add" ? "ROLE_ASSIGNED" : "ROLE_REMOVED",
+        metadata: { roleId: role.id, roleName: role.name, source: "slash-command" }
+      } }).catch((error) => console.error("Role action audit failed", error));
+      await interaction.reply({ content: `${subcommand === "add" ? "Assigned" : "Removed"} **${role.name}** ${subcommand === "add" ? "to" : "from"} <@${member.id}>.`, ephemeral: true });
+      return;
+    }
+
+    if (interaction.commandName === "schedule-post") {
+      if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) {
+        await interaction.reply({ content: "You need Manage Server permission to schedule posts.", ephemeral: true });
+        return;
+      }
+      const channel = interaction.options.getChannel("channel", true);
+      const content = interaction.options.getString("message", true).trim();
+      const sendAt = new Date(interaction.options.getString("send_at", true));
+      const repeat = interaction.options.getString("repeat") ?? "none";
+      const repeatEveryMinutes = repeat === "hourly" ? 60 : repeat === "daily" ? 1440 : repeat === "weekly" ? 10080 : null;
+      if (!channel.isTextBased() || !("send" in channel) || !Number.isFinite(sendAt.getTime()) ||
+          sendAt.getTime() < Date.now() + 60_000 || sendAt.getTime() > Date.now() + 365 * 86_400_000) {
+        await interaction.reply({ content: "Choose a text channel and a valid future date/time (at least 1 minute and within 1 year).", ephemeral: true });
+        return;
+      }
+      const job = await prisma.scheduledMessage.create({
+        data: { guildId: guild.id, channelId: channel.id, content, sendAt, repeatEveryMinutes, createdBy: actorId }
+      });
+      await prisma.auditEvent.create({ data: {
+        guildId: guild.id, actorId, action: "SCHEDULED_POST_CREATED",
+        metadata: { scheduleId: job.id, channelId: channel.id, sendAt: sendAt.toISOString(), repeatEveryMinutes }
+      } }).catch((error) => console.error("Scheduled post audit failed", error));
+      await interaction.reply({ content: `Post scheduled for <t:${Math.floor(sendAt.getTime()/1000)}:F> in <#${channel.id}>.`, ephemeral: true });
+      return;
+    }
+
     if (interaction.commandName === "welcome") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) {
         await interaction.reply({ content: "You need Manage Server permission to configure welcome messages.", ephemeral: true });
