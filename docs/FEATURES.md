@@ -1,19 +1,30 @@
-# Noise Bot feature roadmap
+# Noise Bot feature status
 
-## Implemented in the current foundation
-- Slash commands: /ping, /warn, /warnings, /timeout, /kick, /ban and /purge-user.
-- User-message cleanup supports channel or server scope, bounded history scans, date_after/date_before filters, preview, moderator confirmation and audit metadata.
-- Dashboard Discord OAuth, guild permission checks, overview, moderation cases, audit history and warn/timeout/kick/ban actions.
-- Dashboard server operations: send channel posts, publish messages to announcement channels, create roles, assign/remove roles, create text/announcement/category/voice channels, and set voice user limits.
-- Persistent moderation cases and audit metadata in PostgreSQL.
+## Implemented in the current branch
+- Slash commands: /ping, /warn, /warnings, /timeout, /untimeout, /kick, /ban, /unban and /purge-user.
+- Permission and role-hierarchy checks, case history and audit metadata.
+- User-message cleanup from slash command with channel/server scope, date filters, scan cap, preview and confirmation.
+- Dashboard OAuth, guild permission checks, overview, moderation cases and audit history.
+- Dashboard moderation actions: warn, timeout, kick, ban, untimeout and unban.
+- Send channel posts and publish announcement-channel messages.
+- Create roles, assign/remove roles, create text/announcement/category/voice channels.
+- Configurable banned-word, link and message-burst deletion. Message bodies are not written to the audit database.
+- Temporary voice rooms from a configured lobby; empty rooms are deleted.
+- Persistent scheduled message queue and dashboard scheduling/cancellation.
+- Dashboard member search and user-message deletion by user, channel and date range.
+- Persistent GuildSettings and ScheduledMessage database tables.
 
-## Remaining feature work
-- Full purge dashboard workflow with date range, author, channel, keyword filters, pagination/progress and cancellation.
-- Role panels with interactive buttons/select menus and self-service role assignment.
-- Temporary voice rooms with join-to-create, ownership controls and automatic cleanup.
-- Auto moderation: banned words/phrases, spam, repeated messages, invite/link rules, mention limits, allowlists and configurable actions.
-- Scheduled announcements, reusable post templates, embeds, attachments and announcement history.
-- Welcome/onboarding, auto roles, tickets, transcripts, polls, reminders and community utilities.
-- Member directory/search, warning escalation/expiry, moderator notes, appeals, richer analytics, configuration snapshots and emergency lockdown.
+## Requires external setup
+- Enable **Message Content Intent** under Discord Developer Portal → Bot → Privileged Gateway Intents, then redeploy the bot.
+- Grant the bot Manage Messages, Manage Channels, Move Members, View Channel and Read Message History as needed.
+- Keep the Render worker awake for continuous automod, voice events and scheduled delivery. Render Free may sleep while idle.
 
-All destructive actions must be permission-checked, clearly confirmed and audited. Avoid storing message contents in logs. Discord bulk deletion is limited to messages newer than 14 days; older eligible messages require individual deletion and may be rate-limited. Features listed under Remaining are planned, not yet available.
+## Remaining roadmap
+- Self-service role panels and reaction/button role menus.
+- Welcome/onboarding messages, auto roles and member join/leave logs.
+- Tickets, transcripts, polls, reminders, appeals and moderator notes.
+- Warning escalation/expiry, keyword-based purge, richer pagination/progress and cancellation.
+- Embeds, attachments, reusable announcement templates and recurring schedules.
+- Anti-raid detection, mention-spam rules, allowlists, quarantine and emergency lockdown.
+
+All destructive actions must remain permission-checked, confirmed and audited. Discord bulk deletion is limited to messages newer than 14 days; older messages require individual deletion and may be rate-limited. Dashboard cleanup is bounded by a configurable scan cap (maximum 5,000 messages).
