@@ -152,6 +152,17 @@ export const commandDefinitions = [
     .addStringOption(o => o.setName("option_b").setDescription("Second option").setRequired(true).setMaxLength(80))
     .addStringOption(o => o.setName("option_c").setDescription("Optional third option").setMaxLength(80)),
   new SlashCommandBuilder()
+    .setName("appeal")
+    .setDescription("Appeal a moderation case.")
+    .addIntegerOption(o => o.setName("case_number").setDescription("Case number to appeal").setRequired(true).setMinValue(1))
+    .addStringOption(o => o.setName("reason").setDescription("Explain why the case should be reviewed").setRequired(true).setMaxLength(1500)),
+  new SlashCommandBuilder()
+    .setName("giveaway")
+    .setDescription("Create a community giveaway.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addStringOption(o => o.setName("prize").setDescription("Giveaway prize").setRequired(true).setMaxLength(150))
+    .addIntegerOption(o => o.setName("duration").setDescription("Duration in minutes (5–10080)").setRequired(true).setMinValue(5).setMaxValue(10080)),
+  new SlashCommandBuilder()
     .setName("leaderboard")
     .setDescription("Show the server XP leaderboard."),
   new SlashCommandBuilder()
