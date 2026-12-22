@@ -11,7 +11,9 @@
 - Configurable banned-word, link and message-burst deletion. Message bodies are not written to the audit database.
 - Temporary voice rooms from a configured lobby; empty rooms are deleted.
 - Persistent scheduled message queue and dashboard scheduling/cancellation.
-- Dashboard member search and user-message deletion by user, channel and date range.
+- Dashboard member search, bulk timeout/kick/ban, message edit/delete tools, and user-message deletion by user, channel and date range.
+- Self-service role allowlist managed from the dashboard and `/self-role` toggles for members.
+- Repeated-message detection in addition to burst and link filtering.
 - Persistent GuildSettings and ScheduledMessage database tables.
 
 ## Requires external setup
