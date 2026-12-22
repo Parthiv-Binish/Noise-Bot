@@ -29,6 +29,20 @@ const client = new Client({
 });
 const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;
 const customWordCache = new Map<string, string[]>();
+const customWordCacheLoadedAt = new Map<string, number>();
+
+async function getCustomWords(guildId: string): Promise<string[]> {
+  if (Date.now() - (customWordCacheLoadedAt.get(guildId) ?? 0) > 20_000) {
+    try {
+      const rows = await prisma.badWord.findMany({ where: { guildId }, select: { word: true } });
+      customWordCache.set(guildId, rows.map((entry) => entry.word));
+      customWordCacheLoadedAt.set(guildId, Date.now());
+    } catch (error) {
+      console.error("Could not refresh custom profanity words", error);
+    }
+  }
+  return customWordCache.get(guildId) ?? [];
+}
 
 async function recordCase(
   guildId: string,
@@ -74,7 +88,7 @@ async function canModerateTarget(guildId: string, actorId: string, targetId: str
 client.on(Events.GuildCreate, async (guild) => {
   try {
     const words = await prisma.badWord.findMany({ where: { guildId: guild.id }, select: { word: true } });
-    customWordCache.set(guild.id, words.map((entry) => entry.word));
+    customWordCache.set(guild.id, words.map((entry) => entry.word));\n    customWordCacheLoadedAt.set(guild.id, Date.now());
   } catch (error) { console.error("Could not load guild profanity dictionary", error); }
   console.log(`Noise Bot joined guild ${guild.name} (${guild.id})`);
   const application = client.application;
@@ -96,7 +110,7 @@ client.once(Events.ClientReady, async (readyClient) => {
     console.log("Moderation database connected.");
     const configuredWords = await prisma.badWord.findMany({ select: { guildId: true, word: true } });
     for (const guild of readyClient.guilds.cache.values()) {
-      customWordCache.set(guild.id, configuredWords.filter((entry) => entry.guildId === guild.id).map((entry) => entry.word));
+      customWordCache.set(guild.id, configuredWords.filter((entry) => entry.guildId === guild.id).map((entry) => entry.word));\n      customWordCacheLoadedAt.set(guild.id, Date.now());
     }
   } catch (error) {
     console.error("Moderation database connection failed; moderation persistence is unavailable.", error);
@@ -115,7 +129,7 @@ client.once(Events.ClientReady, async (readyClient) => {
 
 client.on(Events.MessageCreate, async (message) => {
   if (!message.guild || message.author.bot || !message.content) return;
-  const matchedTerm = findProfanity(message.content, customWordCache.get(message.guild.id) ?? []);
+  const customWords = await getCustomWords(message.guild.id);\n  const matchedTerm = findProfanity(message.content, customWords);
   if (!matchedTerm) return;
 
   try {
@@ -191,7 +205,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const language = interaction.options.getString("language") ?? "custom";
         try {
           await prisma.badWord.create({ data: { guildId: guild.id, word, language, createdBy: actorId } });
-          customWordCache.set(guild.id, [...(customWordCache.get(guild.id) ?? []), word]);
+          customWordCache.set(guild.id, [...(customWordCache.get(guild.id) ?? []), word]);\n          customWordCacheLoadedAt.set(guild.id, Date.now());
           await interaction.reply({ content: `Added **${word}** to this server's profanity filter.`, ephemeral: true });
         } catch {
           await interaction.reply({ content: "That word is already in the custom filter.", ephemeral: true });
@@ -201,7 +215,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (subcommand === "remove") {
         const removed = await prisma.badWord.deleteMany({ where: { guildId: guild.id, word } });
         if (removed.count) {
-          customWordCache.set(guild.id, (customWordCache.get(guild.id) ?? []).filter((entry) => entry !== word));
+          customWordCache.set(guild.id, (customWordCache.get(guild.id) ?? []).filter((entry) => entry !== word));\n          customWordCacheLoadedAt.set(guild.id, Date.now());
           await interaction.reply({ content: `Removed **${word}** from the custom filter. Built-in words cannot be removed.`, ephemeral: true });
         } else {
           await interaction.reply({ content: "That word is not in the custom filter. Built-in words cannot be removed.", ephemeral: true });
