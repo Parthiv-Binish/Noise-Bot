@@ -23,7 +23,7 @@ const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.MessageContent,
+    ...(process.env.ENABLE_MESSAGE_CONTENT_INTENT === "true" ? [GatewayIntentBits.MessageContent] : []),
     GatewayIntentBits.GuildVoiceStates
   ]
 });
