@@ -203,7 +203,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const beforeInput = interaction.options.getString("date_before");
       const afterTime = afterInput ? Date.parse(afterInput + "T00:00:00.000Z") : undefined;
       const beforeTime = beforeInput ? Date.parse(beforeInput + "T00:00:00.000Z") : undefined;
-      if ((afterInput && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(afterInput) || !Number.isFinite(afterTime))) || (beforeInput && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(beforeInput) || !Number.isFinite(beforeTime))) || (afterTime !== undefined && beforeTime !== undefined && afterTime >= beforeTime)) {
+      if ((afterInput && (!/^\d{4}-\d{2}-\d{2}$/.test(afterInput) || !Number.isFinite(afterTime))) || (beforeInput && (!/^\d{4}-\d{2}-\d{2}$/.test(beforeInput) || !Number.isFinite(beforeTime))) || (afterTime !== undefined && beforeTime !== undefined && afterTime >= beforeTime)) {
         await interaction.reply({ content: "Use valid YYYY-MM-DD dates, with date_after earlier than date_before.", ephemeral: true });
         return;
       }
