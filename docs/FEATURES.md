@@ -1,22 +1,19 @@
 # Noise Bot feature roadmap
 
-## Starter scope
-- /ping, /warn, /warnings, /timeout, /kick, /ban and /purge-user.
-- Persistent moderation cases in PostgreSQL.
-- Current-channel message cleanup with bounded scan, preview and confirmation.
-- React dashboard shell (not yet OAuth-connected).
+## Implemented in the current foundation
+- Slash commands: /ping, /warn, /warnings, /timeout, /kick, /ban and /purge-user.
+- User-message cleanup supports channel or server scope, bounded history scans, date_after/date_before filters, preview, moderator confirmation and audit metadata.
+- Dashboard Discord OAuth, guild permission checks, overview, moderation cases, audit history and warn/timeout/kick/ban actions.
+- Dashboard server operations: send channel posts, publish messages to announcement channels, create roles, assign/remove roles, create text/announcement/category/voice channels, and set voice user limits.
+- Persistent moderation cases and audit metadata in PostgreSQL.
 
-## Next: moderation
-- Infraction expiry/escalation, moderator notes, member timeline and case search.
-- Temporary bans, appeal flow and cross-channel Smart Purge with per-channel permission checks, progress and cancellation.
+## Remaining feature work
+- Full purge dashboard workflow with date range, author, channel, keyword filters, pagination/progress and cancellation.
+- Role panels with interactive buttons/select menus and self-service role assignment.
+- Temporary voice rooms with join-to-create, ownership controls and automatic cleanup.
+- Auto moderation: banned words/phrases, spam, repeated messages, invite/link rules, mention limits, allowlists and configurable actions.
+- Scheduled announcements, reusable post templates, embeds, attachments and announcement history.
+- Welcome/onboarding, auto roles, tickets, transcripts, polls, reminders and community utilities.
+- Member directory/search, warning escalation/expiry, moderator notes, appeals, richer analytics, configuration snapshots and emergency lockdown.
 
-## Next: protection
-- Join-rate/young-account detection, mention and repeated-message spam filters, invite/link rules, allowlists, quarantine and emergency lockdown.
-
-## Next: community
-- Ticket panels, assignment, transcripts, role menus, welcome/onboarding, temporary roles, announcements, polls and reminders.
-
-## Next: dashboard and operations
-- Discord OAuth2, guild authorization, live case search, automod builder, audit timeline, verified analytics and configuration snapshots.
-
-Every destructive action must be explicit, permission-checked, confirmed and audited. Avoid hardcoded guild configuration and avoid storing message contents in logs.
+All destructive actions must be permission-checked, clearly confirmed and audited. Avoid storing message contents in logs. Discord bulk deletion is limited to messages newer than 14 days; older eligible messages require individual deletion and may be rate-limited. Features listed under Remaining are planned, not yet available.
