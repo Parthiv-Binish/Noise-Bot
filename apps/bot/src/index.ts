@@ -864,7 +864,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const config = (current?.automod ?? {}) as {
         enabled?: boolean; bannedWords?: string[]; blockLinks?: boolean;
         antiSpam?: boolean; maxMessages?: number; windowSeconds?: number;
-        repeatMessage?: boolean; maxRepeats?: number;
+        repeatMessage?: boolean; maxRepeats?: number; mentionSpam?: boolean; maxMentions?: number; antiRaid?: boolean;
       };
       const words = Array.isArray(config.bannedWords)
         ? config.bannedWords.filter((word): word is string => typeof word === "string" && word.trim().length > 0)
