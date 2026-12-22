@@ -5,6 +5,7 @@ import {
   ButtonBuilder,
   ButtonStyle,
   ChannelType,
+  EmbedBuilder,
   Client,
   Events,
   GatewayIntentBits,
@@ -53,6 +54,24 @@ async function recordCase(
   return result;
 }
 
+async function sendModerationLog(guild: import("discord.js").Guild, action: string, targetId: string, moderatorId: string, reason: string, caseNumber: number) {
+  const logChannel = guild.channels.cache.find((channel) => channel.name === "🛠〢ᴍᴏᴅꜱ-logs" && channel.isTextBased() && "send" in channel);
+  if (!logChannel || !logChannel.isTextBased() || !("send" in logChannel)) {
+    console.warn("Moderation log channel 🛠〢ᴍᴏᴅꜱ-logs was not found in guild " + guild.id + ".");
+    return;
+  }
+  const embed = new EmbedBuilder()
+    .setColor(action === "WARN" ? 0xF1C40F : 0xE74C3C)
+    .setTitle("Moderation · " + action.replaceAll("_", " "))
+    .addFields(
+      { name: "Member", value: "<@!" + targetId + "> (`" + targetId + "`)", inline: true },
+      { name: "Moderator", value: "<@!" + moderatorId + "> (`" + moderatorId + "`)", inline: true },
+      { name: "Case", value: "#" + caseNumber, inline: true },
+      { name: "Reason", value: reason.slice(0, 1024) || "No reason provided" }
+    )
+    .setTimestamp();
+  await logChannel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+}
 
 function hasPermission(interaction: { memberPermissions: { has: (permission: bigint) => boolean } | null }, permission: bigint) {
   return Boolean(interaction.memberPermissions?.has(permission));
@@ -715,6 +734,31 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
       const reason = interaction.options.getString("reason", true);
       const entry = await recordCase(guild.id, target.id, actorId, "WARN", reason);
+      let dmSent = false;
+      try {
+        await target.send({
+          embeds: [new EmbedBuilder()
+            .setColor(0xF1C40F)
+            .setTitle("⚠️ Official server warning · Case #" + entry.caseNumber)
+            .setDescription("You have received a warning in **" + guild.name + "**.")
+            .addFields(
+              { name: "Reason", value: reason.slice(0, 1024) },
+              { name: "Issued by", value: "<@!" + actorId + ">", inline: true },
+              { name: "Case number", value: "#" + entry.caseNumber, inline: true }
+            )
+            .setFooter({ text: "Please follow the server rules. Contact the moderation team if you believe this was issued in error." })
+            .setTimestamp()],
+          allowedMentions: { parse: [] }
+        });
+        dmSent = true;
+      } catch (error) {
+        console.warn("Could not DM warning to member " + target.id + "; their DMs may be closed.", error);
+      }
+      await sendModerationLog(guild, "WARN", target.id, actorId, reason, entry.caseNumber).catch((error) => console.error("Warning log delivery failed", error));
+      await interaction.reply({
+        content: "Warning recorded for <@!" + target.id + "> · Case #" + entry.caseNumber + ". " + (dmSent ? "The member was notified by DM." : "The warning DM could not be delivered; the case is still recorded."),
+        ephemeral: true
+      });
       await interaction.reply({ content: `Warning recorded for <@${target.id}> · Case #${entry.caseNumber}`, ephemeral: true });
       return;
     }
@@ -787,6 +831,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
       const type = interaction.commandName.toUpperCase();
       const entry = await recordCase(guild.id, target.id, actorId, type, reason);
+      await sendModerationLog(guild, type, target.id, actorId, reason, entry.caseNumber).catch((error) => console.error(type + " log delivery failed", error));
       await interaction.reply({ content: `${type} completed for <@${target.id}> · Case #${entry.caseNumber}`, ephemeral: true });
       return;
     }
