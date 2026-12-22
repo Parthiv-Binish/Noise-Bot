@@ -34,3 +34,24 @@ model AuditEvent {
 
   @@index([guildId, createdAt])
 }
+
+model GuildSettings {
+  guildId             String   @id
+  automod              Json?
+  tempVoiceLobbyId     String?
+  tempVoiceCategoryId  String?
+  updatedAt            DateTime @updatedAt
+}
+
+model ScheduledMessage {
+  id        String   @id @default(cuid())
+  guildId   String
+  channelId String
+  content   String
+  sendAt    DateTime
+  sentAt    DateTime?
+  createdBy String
+  createdAt DateTime @default(now())
+
+  @@index([guildId, sendAt, sentAt])
+}
