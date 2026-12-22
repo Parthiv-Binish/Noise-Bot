@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { neon } from "@neondatabase/serverless";
 import { getBuiltinWords } from "../apps/bot/src/profanity.js";
-import { handleMethod, requireDashboardAccess, sameOrigin } from "../lib/server/auth";
+import { requireDashboardAccess, sameOrigin } from "../lib/server/auth";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!["GET", "POST", "DELETE"].includes(req.method ?? "")) {
