@@ -66,8 +66,8 @@ export function readSession(req: VercelRequest): Session | null {
   if (!raw) return null;
   const [payload, signature] = raw.split(".");
   if (!payload || !signature) return null;
-  const expected = Buffer.from(sign(payload));
-  const supplied = Buffer.from(signature);
+  const expected = new Uint8Array(Buffer.from(sign(payload)));
+  const supplied = new Uint8Array(Buffer.from(signature));
   if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) return null;
   try {
     const session = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Session;
