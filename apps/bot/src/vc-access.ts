@@ -8,7 +8,7 @@ const CONNECT = PermissionFlagsBits.Connect;
 let busy = false;
 
 async function logVcAction(guild: Guild, actorId: string, action: string, details: string, targetId?: string) {
-  const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[\\uFE0E\\uFE0F]/g, "").replace(/[^a-z0-9]+/g, "");
+  const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[\uFE0E\uFE0F]/g, "").replace(/[^a-z0-9]+/g, "");
   const expected = normalize("🛠〢ᴍᴏᴅꜱ-logs");
   const channels = await guild.channels.fetch().catch(() => null);
   const candidates = channels ? [...channels.values()] : [...guild.channels.cache.values()];
