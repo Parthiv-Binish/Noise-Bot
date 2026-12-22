@@ -70,7 +70,7 @@ async function findModerationLogChannel(guild: import("discord.js").Guild) {
     console.error("Could not fetch guild channels for moderation logging", error);
     return null;
   });
-  const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[\\uFE0E\\uFE0F]/g, "").replace(/[^a-z0-9]+/g, "");
+  const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[\uFE0E\uFE0F]/g, "").replace(/[^a-z0-9]+/g, "");
   const expected = normalize("🛠〢ᴍᴏᴅꜱ-logs");
   const candidates = channels ? [...channels.values()] : [...guild.channels.cache.values()];
   const found = candidates.find((item) => item && item.isTextBased() && "send" in item && (
