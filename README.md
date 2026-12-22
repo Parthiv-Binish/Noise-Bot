@@ -5,18 +5,18 @@ Discord server management bot with moderation commands, PostgreSQL case history,
 ## Current features
 
 ### Discord bot
-- Slash commands: `/ping`, `/warn`, `/warnings`, `/timeout`, `/untimeout`, `/kick`, `/ban`, `/unban`, `/purge-user`, and `/self-role`.
+- Slash commands: `/ping`, `/warn`, `/warnings`, `/timeout`, `/untimeout`, `/kick`, `/ban`, `/unban`, `/purge-user`, and `/self-role`, and `/role-panel`.
 - Permission and role-hierarchy checks, moderation cases and audit records.
 - User-message cleanup with channel/server scope, date filters, scan cap, preview and moderator confirmation.
 - Configurable banned-word, link, message-burst and repeated-message auto-moderation.
 - Temporary voice rooms created from a configured lobby and removed when empty.
-- Scheduled message delivery from the persistent PostgreSQL queue.
+- One-time and hourly/daily/weekly recurring scheduled posts from the persistent PostgreSQL queue; announcement-channel posts are cross-published.
 
 ### Dashboard and API
 - Discord OAuth2 sign-in and permission-checked server access.
 - Live server overview, moderation cases and audit history.
 - Moderation actions including unban and remove timeout.
-- Publish posts/announcements, create roles and channels, assign/remove roles, and configure self-service roles.
+- Publish posts/announcements, create roles and channels, assign/remove roles, and configure self-service roles and publish interactive role-button panels.
 - Auto-moderation rules, temporary voice configuration, scheduled posts.
 - Member search, bulk timeout/kick/ban, message edit/delete tools, and user-message cleanup by date and channel.
 - Persistent automation settings and scheduled-message queue in PostgreSQL.
