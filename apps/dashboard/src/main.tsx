@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Activity, ShieldCheck, Users, MessageSquare, Settings, ArrowUpRight, Terminal, LockKeyhole, LogOut, RefreshCw, Hash, ScrollText, Server, ChevronRight } from "lucide-react";
@@ -105,4 +105,4 @@ function CaseTable({ cases }: { cases: Case[] }) {
 }
 function EmptyRow({ text }: { text: string }) { return <tr><td colSpan={5} className="empty">{text}</td></tr>; }
 function Placeholder({ icon, title, description }: { icon: ReactNode; title: string; description: string }) { return <div className="placeholder">{icon}<h2>{title}</h2><p>{description}</p></div>; }
-createRoot(document.getElementById("root")!).render(<React.StrictMode><App/></React.StrictMode>);
+createRoot(document.getElementById("root")!).render(<StrictMode><App/></StrictMode>);
