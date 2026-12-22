@@ -63,6 +63,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!ID.test(channelId) || !content || content.length > 2000 || !Number.isFinite(sendAt.getTime()) || sendAt.getTime() < Date.now() + 60000 || sendAt.getTime() > Date.now() + 365 * 86400000) return fail(res, 400, "Choose a channel, message and future send time (at least 1 minute, within 1 year).");
       const ch = await discord(`/channels/${channelId}`, config.botToken);
       if (!ch.ok) return fail(res, 400, "The bot cannot access that channel.");
+      const channelInfo = await ch.json() as any;
+      if (channelInfo.guild_id !== access.guildId || ![0, 5].includes(channelInfo.type)) return fail(res, 400, "Choose a text or announcement channel in this server.");
       await db`INSERT INTO "ScheduledMessage" ("id", "guildId", "channelId", content, "sendAt", "createdBy") VALUES (${crypto.randomUUID()}, ${access.guildId}, ${channelId}, ${content}, ${sendAt.toISOString()}, ${access.session.userId})`;
       return res.status(200).json({ success: true });
     }
@@ -90,8 +92,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const scanLimit = Math.min(5000, Math.max(1, Number(body.scanLimit) || 1000));
       if (!ID.test(userId) || (channelId && !ID.test(channelId)) || (after && !Number.isFinite(after.getTime())) || (beforeDate && !Number.isFinite(beforeDate.getTime())) || (after && beforeDate && after >= beforeDate)) return fail(res, 400, "Check the user ID, channel and date range.");
       const channelsResponse = channelId ? null : await discord(`/guilds/${access.guildId}/channels`, config.botToken);
-      const channels = channelId ? [{ id: channelId, type: 0 }] : channelsResponse?.ok ? await channelsResponse.json() as any[] : [];
-      const textChannels = channels.filter((c: any) => c.type === 0 || c.type === 5);
+      const channels = channelId ? [{ id: channelId, type: 0, guild_id: access.guildId }] : channelsResponse?.ok ? await channelsResponse.json() as any[] : [];
+      const textChannels = channels.filter((c: any) => (c.type === 0 || c.type === 5) && c.guild_id === access.guildId);
+      if (channelId && !textChannels.length) return fail(res, 400, "The selected channel is not a text channel in this server.");
       let scanned = 0, matched = 0, deleted = 0, failed = 0, skipped = 0;
       for (const channel of textChannels) {
         if (scanned >= scanLimit) break;
