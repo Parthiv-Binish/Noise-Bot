@@ -237,26 +237,6 @@ client.on(Events.MessageUpdate, async (oldMessage, newMessage) => {
 });
 
 
-  try {
-    const settings = await prisma.guildSettings.findUnique({ where: { guildId: member.guild.id } });
-    const config = (settings?.automod ?? {}) as { welcomeEnabled?: boolean; welcomeRules?: string };
-    if (config.welcomeEnabled !== true || !config.welcomeRules?.trim()) return;
-    const message = [
-      `Welcome to **${member.guild.name}**, ${member.user.username}!`,
-      "",
-      "Please read and follow our server rules:",
-      config.welcomeRules.trim(),
-      "",
-      "If you have questions, please contact a moderator."
-    ].join("\\n");
-    await member.send({ content: message, allowedMentions: { parse: [] } });
-    await sendBotActionLog(member.guild, "WELCOME_DM_SENT", client.user?.id ?? "0", "Welcome rules DM delivered to " + member.user.tag + ".", member.id).catch((error) => console.error("Welcome DM log failed", error));
-    console.log(`Sent welcome rules DM to ${member.user.tag} in ${member.guild.id}.`);
-  } catch (error) {
-    console.warn(`Could not send welcome rules DM to member ${member.id}; their DMs may be closed.`, error);
-  }
-});
-
 client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
   try {
     if (newState.guild && newState.channelId && newState.channelId !== oldState.channelId) {
