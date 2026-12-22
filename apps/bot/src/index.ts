@@ -68,6 +68,19 @@ async function canModerateTarget(guildId: string, actorId: string, targetId: str
   return { allowed: true, reason: "" };
 }
 
+client.on(Events.GuildCreate, async (guild) => {
+  console.log(`Noise Bot joined guild ${guild.name} (${guild.id})`);
+  const application = client.application;
+  if (application) {
+    try {
+      await application.commands.set(commandDefinitions, guild.id);
+      console.log(`Registered slash commands for guild ${guild.id}.`);
+    } catch (error) {
+      console.error(`Guild command registration failed for ${guild.id}`, error);
+    }
+  }
+});
+
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Noise Bot online as ${readyClient.user.tag} · Application ID ${readyClient.application.id}`);
   console.log(`Connected guilds: ${readyClient.guilds.cache.map((guild) => `${guild.name} (${guild.id})`).join(", ") || "none"}`);
@@ -78,7 +91,9 @@ client.once(Events.ClientReady, async (readyClient) => {
     console.error("Moderation database connection failed; moderation persistence is unavailable.", error);
   }
   try {
-    const guildId = process.env.DISCORD_GUILD_ID;
+    const configuredGuildId = process.env.DISCORD_GUILD_ID;
+    const singleGuildId = readyClient.guilds.cache.size === 1 ? readyClient.guilds.cache.first()?.id : undefined;
+    const guildId = configuredGuildId || singleGuildId;
     if (guildId) await readyClient.application.commands.set(commandDefinitions, guildId);
     else await readyClient.application.commands.set(commandDefinitions);
     console.log(`Registered ${commandDefinitions.length} slash commands${guildId ? " for the configured guild" : " globally"}.`);
