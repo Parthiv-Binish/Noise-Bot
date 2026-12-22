@@ -196,6 +196,36 @@ client.on(Events.InteractionCreate, async (interaction) => {
   const actorId = interaction.user.id;
 
   try {
+    if (interaction.commandName === "self-role") {
+      const roleId = interaction.options.getString("role_id", true).trim();
+      if (!/^\d{17,20}$/.test(roleId)) {
+        await interaction.reply({ content: "Enter a valid role ID.", ephemeral: true });
+        return;
+      }
+      const settings = await prisma.guildSettings.findUnique({ where: { guildId: guild.id } });
+      const allowedRoles = settings?.selfRoleIds ?? [];
+      if (!allowedRoles.includes(roleId)) {
+        await interaction.reply({ content: "That role is not enabled for self-service.", ephemeral: true });
+        return;
+      }
+      const role = await guild.roles.fetch(roleId);
+      if (!role || role.managed || !role.editable) {
+        await interaction.reply({ content: "I cannot assign that role. Check my role hierarchy and permissions.", ephemeral: true });
+        return;
+      }
+      const member = await guild.members.fetch(actorId);
+      const removing = member.roles.cache.has(roleId);
+      if (removing) await member.roles.remove(roleId, "Self-service role toggle");
+      else await member.roles.add(roleId, "Self-service role toggle");
+      await prisma.auditEvent.create({ data: {
+        guildId: guild.id, actorId, targetId: actorId,
+        action: removing ? "SELF_ROLE_REMOVE" : "SELF_ROLE_ADD",
+        metadata: { roleId, roleName: role.name }
+      } }).catch((error) => console.error("Self-role audit failed", error));
+      await interaction.reply({ content: removing ? `Removed **${role.name}** from your roles.` : `Added **${role.name}** to your roles.`, ephemeral: true });
+      return;
+    }
+
     if (interaction.commandName === "ping") {
       await interaction.reply({ content: `Pong · ${client.ws.ping}ms`, ephemeral: true });
       return;
