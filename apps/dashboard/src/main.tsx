@@ -225,7 +225,7 @@ function AutomationPanel({ channels, mode }: { channels: Array<{id:string;name:s
     </div>
     <button className="action-submit" disabled={busy} onClick={()=>void saveSettings()}>{busy?"Saving…":"Save automation settings"}</button>
     {message&&<div className="action-success">{message}</div>}
-    <p className="warning">Required: enable Message Content Intent in Discord Developer Portal, then redeploy the bot. Grant Manage Messages, Manage Channels and Move Members to the bot. Existing voice rooms can be selected as the lobby.</p>
+    <p className="warning">Required for banned-word/link filtering: enable Message Content Intent in Discord Developer Portal, set ENABLE_MESSAGE_CONTENT_INTENT=true in Render, then redeploy. Without it, the bot remains online but cannot read message text. Anti-spam can still use message event timing. Grant Manage Messages, Manage Channels and Move Members to the bot. Existing voice rooms can be selected as the lobby.</p>
   </section>;
   return <section className="action-panel">
     <div className="section-head"><div><h2>Schedule a post or announcement</h2><p>Queued messages are sent by the bot when it is online at the scheduled time.</p></div></div>
