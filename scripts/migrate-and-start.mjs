@@ -3,10 +3,10 @@ import { spawnSync } from "node:child_process";
 
 const schema = "packages/database/prisma/schema.prisma";
 const initialMigration = "20261222000100_initial_moderation";
-const databaseUrl = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
+const databaseUrl = process.env.DATABASE_URL;
 
 if (!databaseUrl) {
-  throw new Error("DATABASE_URL_UNPOOLED or DATABASE_URL must be configured before startup.");
+  throw new Error("DATABASE_URL must be configured before startup.");
 }
 
 const sql = neon(databaseUrl);
