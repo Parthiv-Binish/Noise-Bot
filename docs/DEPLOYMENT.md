@@ -32,7 +32,7 @@ The container needs outbound HTTPS/WebSocket access to Discord and outbound data
 
 ### VPS with systemd
 
-1. Install Node.js 20+ and npm 10+.
+1. Install Node.js 26+ and npm 10+.
 2. Clone the repository and create a protected `.env` file.
 3. Run `npm install`, `npm run db:generate`, `npm run db:push` and `npm run build:bot`.
 4. Run `npm --workspace @noise-bot/bot run start` under a dedicated unprivileged Linux user.
@@ -44,7 +44,7 @@ The Vercel project should use the repository root as its root directory:
 - Install: `npm install`
 - Build: `npm run build:dashboard`
 - Output: `apps/dashboard/dist`
-- Node.js: 20.x
+- Node.js: 26.x
 - API region: Singapore (`sin1`)
 
 Set these environment variables in Vercel (Production, Preview and Development as appropriate):
