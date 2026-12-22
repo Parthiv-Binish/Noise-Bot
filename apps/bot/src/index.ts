@@ -198,7 +198,7 @@ const recentJoins = new Map<string, number[]>();
 client.on(Events.GuildMemberAdd, async (member) => {
   try {
     const settings = await prisma.guildSettings.findUnique({ where: { guildId: member.guild.id } });
-    const config = (settings?.automod ?? {}) as { welcomeEnabled?: boolean; welcomeRules?: string; antiRaid?: boolean };
+    const config = (settings?.automod ?? {}) as { welcomeEnabled?: boolean; welcomeRules?: string; antiRaid?: boolean; autoRoleId?: string };
     await sendBotActionLog(member.guild, "MEMBER_JOINED", client.user?.id ?? "0", "New member joined: " + member.user.tag + " (" + member.id + ").", member.id).catch(() => undefined);
     const now = Date.now();
     const joins = (recentJoins.get(member.guild.id) ?? []).filter((time) => now - time < 30_000);
@@ -206,6 +206,13 @@ client.on(Events.GuildMemberAdd, async (member) => {
     recentJoins.set(member.guild.id, joins);
     if (config.antiRaid === true && joins.length >= 8) {
       await sendBotActionLog(member.guild, "ANTI_RAID_JOIN_BURST", client.user?.id ?? "0", "Join burst detected: " + joins.length + " members joined within 30 seconds. No automatic bans or kicks were applied.", member.id).catch(() => undefined);
+    }
+    if (config.autoRoleId) {
+      const role = await member.guild.roles.fetch(config.autoRoleId).catch(() => null);
+      if (role?.editable && !role.managed) {
+        await member.roles.add(role, "Configured Noise Bot automatic join role").catch((error) => console.error("Automatic join role assignment failed", error));
+        await sendBotActionLog(member.guild, "AUTO_ROLE_ASSIGNED", client.user?.id ?? "0", "Assigned automatic join role " + role.name + " to " + member.user.tag + ".", member.id).catch(() => undefined);
+      }
     }
     if (config.welcomeEnabled !== true || !config.welcomeRules?.trim()) return;
     const message = [
@@ -546,6 +553,16 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
       return;
     }
+    if (interaction.commandName === "mod-note") {
+      if (!hasPermission(interaction, PermissionFlagsBits.ManageMessages)) { await interaction.reply({ content: "Manage Messages permission is required.", ephemeral: true }); return; }
+      const target = interaction.options.getUser("member", true);
+      const note = interaction.options.getString("note", true).trim();
+      const record = await prisma.communityItem.create({ data: { guildId: guild.id, kind: "MOD_NOTE", title: "Moderator note", content: note, creatorId: actorId, targetId: target.id, status: "OPEN" } });
+      await prisma.auditEvent.create({ data: { guildId: guild.id, actorId, targetId: target.id, action: "MODERATOR_NOTE_ADDED", metadata: { itemId: record.id } } }).catch(() => undefined);
+      await sendBotActionLog(guild, "MODERATOR_NOTE_ADDED", actorId, "A private staff note was added for <@" + target.id + ">.", target.id).catch(() => undefined);
+      await interaction.reply({ content: "Private moderator note saved to the staff dashboard.", ephemeral: true });
+      return;
+    }
     if (interaction.commandName === "suggest" || interaction.commandName === "report") {
       const isReport = interaction.commandName === "report";
       const content = interaction.options.getString(isReport ? "details" : "suggestion", true).trim();
@@ -762,6 +779,21 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const subcommand = interaction.options.getSubcommand();
       const current = await prisma.guildSettings.findUnique({ where: { guildId: guild.id } });
       const config = (current?.automod ?? {}) as Record<string, unknown>;
+      if (subcommand === "set-auto-role" || subcommand === "disable-auto-role") {
+        const roleId = subcommand === "set-auto-role" ? interaction.options.getRole("role", true).id : null;
+        if (roleId) {
+          const [role, botMember] = await Promise.all([guild.roles.fetch(roleId), guild.members.fetchMe()]);
+          if (!role || role.managed || !role.editable || !botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+            await interaction.reply({ content: "I cannot assign that role. Check Manage Roles and ensure the role is below my highest role.", ephemeral: true }); return;
+          }
+        }
+        const next = { ...config, autoRoleId: roleId };
+        await prisma.guildSettings.upsert({ where: { guildId: guild.id }, create: { guildId: guild.id, automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject }, update: { automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject } });
+        await sendBotActionLog(guild, roleId ? "AUTO_ROLE_CONFIGURED" : "AUTO_ROLE_DISABLED", actorId, roleId ? "Automatic join role set to <@&" + roleId + ">." : "Automatic join role disabled.").catch(() => undefined);
+        await interaction.reply({ content: roleId ? "New members will receive <@&" + roleId + "> when they join." : "Automatic join role assignment disabled.", ephemeral: true });
+        return;
+      }
+
       if (subcommand === "set-rules") {
         const rules = interaction.options.getString("rules", true).trim();
         if (!rules) {
