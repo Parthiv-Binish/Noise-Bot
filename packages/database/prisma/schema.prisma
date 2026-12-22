@@ -34,3 +34,15 @@ model AuditEvent {
 
   @@index([guildId, createdAt])
 }
+ 
+model BadWord {
+  id        String   @id @default(cuid())
+  guildId   String
+  word      String
+  language  String   @default("custom")
+  createdBy String
+  createdAt DateTime @default(now())
+
+  @@unique([guildId, word])
+  @@index([guildId, createdAt])
+}
