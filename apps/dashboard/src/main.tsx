@@ -174,7 +174,7 @@ function App() {
 }
 
 function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string;name:string;type:number}>; roles: Array<{id:string;name:string;color:number;position:number}>; mode: "automod" | "scheduled" }) {
-  const [automod, setAutomod] = useState({ enabled:false, bannedWords:[] as string[], blockLinks:false, antiSpam:false, repeatMessage:false, mentionSpam:false, antiRaid:false, maxRepeats:3, maxMessages:5, windowSeconds:5, welcomeEnabled:false, welcomeRules:"" });
+  const [automod, setAutomod] = useState({ enabled:false, bannedWords:[] as string[], blockLinks:false, antiSpam:false, repeatMessage:false, mentionSpam:false, antiRaid:false, maxRepeats:3, maxMessages:5, windowSeconds:5, welcomeEnabled:false, welcomeRules:"", communityDailyEnabled:false, communityChannelId:"", communityMorningTime:"08:00", communityEveningTime:"19:00" });
   const [words, setWords] = useState("");
   const [lobby, setLobby] = useState("");
   const [category, setCategory] = useState("");
@@ -189,7 +189,7 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
   async function load() {
     const data = await api<any>("/api/server/tools");
     const a = data.settings?.automod ?? {};
-    setAutomod({ enabled:a.enabled===true, bannedWords:Array.isArray(a.bannedWords)?a.bannedWords:[], blockLinks:a.blockLinks===true, antiSpam:a.antiSpam===true, repeatMessage:a.repeatMessage===true, mentionSpam:a.mentionSpam===true, antiRaid:a.antiRaid===true, maxRepeats:Number(a.maxRepeats)||3, maxMessages:Number(a.maxMessages)||5, windowSeconds:Number(a.windowSeconds)||5, welcomeEnabled:a.welcomeEnabled===true, welcomeRules:typeof a.welcomeRules==="string"?a.welcomeRules:"" });
+    setAutomod({ enabled:a.enabled===true, bannedWords:Array.isArray(a.bannedWords)?a.bannedWords:[], blockLinks:a.blockLinks===true, antiSpam:a.antiSpam===true, repeatMessage:a.repeatMessage===true, mentionSpam:a.mentionSpam===true, antiRaid:a.antiRaid===true, maxRepeats:Number(a.maxRepeats)||3, maxMessages:Number(a.maxMessages)||5, windowSeconds:Number(a.windowSeconds)||5, welcomeEnabled:a.welcomeEnabled===true, welcomeRules:typeof a.welcomeRules==="string"?a.welcomeRules:"", communityDailyEnabled:a.communityDailyEnabled===true, communityChannelId:typeof a.communityChannelId==="string"?a.communityChannelId:"", communityMorningTime:typeof a.communityMorningTime==="string"?a.communityMorningTime:"08:00", communityEveningTime:typeof a.communityEveningTime==="string"?a.communityEveningTime:"19:00" });
     setWords((a.bannedWords ?? []).join("\n"));
     setLobby(data.settings?.tempVoiceLobbyId ?? "");
     setCategory(data.settings?.tempVoiceCategoryId ?? "");
@@ -232,6 +232,15 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
     <label className="toggle-row"><input type="checkbox" checked={automod.welcomeEnabled} onChange={e=>setAutomod({...automod,welcomeEnabled:e.target.checked})}/> Enable welcome rules DM for new members</label>
     <label>Welcome rules<textarea className="form-input" rows={7} maxLength={1800} value={automod.welcomeRules} onChange={e=>setAutomod({...automod,welcomeRules:e.target.value})} placeholder={"1. Be respectful to everyone.\\n2. No spam or advertising.\\n3. Follow moderator instructions."}/></label>
     <p className="warning">Discord must have Server Members Intent enabled in the Developer Portal, and Render must have ENABLE_GUILD_MEMBERS_INTENT=true. Members who block server DMs may not receive the message.</p>
+    <div className="divider"/>
+    <h2>Daily community messages</h2>
+    <p className="muted-text">Schedule automatic morning and evening greetings in a channel. Birthday wishes are posted there when a member has saved a birthday using /birthday set.</p>
+    <label className="toggle-row"><input type="checkbox" checked={automod.communityDailyEnabled} onChange={e=>setAutomod({...automod,communityDailyEnabled:e.target.checked})}/> Enable daily greetings and birthday wishes</label>
+    <div className="action-grid">
+      <label>Community message channel<select className="form-input" value={automod.communityChannelId} onChange={e=>setAutomod({...automod,communityChannelId:e.target.value})}><option value="">Choose channel</option>{channels.filter(ch=>ch.type===0||ch.type===5).map(ch=><option key={ch.id} value={ch.id}>#{ch.name}</option>)}</select></label>
+      <label>Morning time (IST)<input className="form-input" type="time" value={automod.communityMorningTime} onChange={e=>setAutomod({...automod,communityMorningTime:e.target.value})}/></label>
+      <label>Evening time (IST)<input className="form-input" type="time" value={automod.communityEveningTime} onChange={e=>setAutomod({...automod,communityEveningTime:e.target.value})}/></label>
+    </div>
     <div className="divider"/>
     <h2>Self-service roles</h2><p className="muted-text">Choose roles members may add or remove with /self-role, or publish them as interactive buttons using /role-panel. Only non-managed roles are listed.</p>
     <div className="role-checks">{roles.filter(r=>r.position>0).map(role=><label key={role.id} className="toggle-row"><input type="checkbox" checked={selfRoleIds.includes(role.id)} onChange={e=>setSelfRoleIds(current=>e.target.checked?[...current,role.id]:current.filter(id=>id!==role.id))}/>{role.name}</label>)}</div>
