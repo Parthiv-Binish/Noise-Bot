@@ -11,7 +11,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!databaseUrl) return res.status(503).json({ error: "Database is not configured yet." });
     const requestedLimit = Number.parseInt(String(req.query.limit ?? "20"), 10);
     const limit = Number.isFinite(requestedLimit) ? Math.min(50, Math.max(1, requestedLimit)) : 20;
-    const requestedOffset = Number.parseInt(String(req.query.offset ?? "0"), 10);\n    const offset = Number.isFinite(requestedOffset) ? Math.min(10000, Math.max(0, requestedOffset)) : 0;
+    const requestedOffset = Number.parseInt(String(req.query.offset ?? "0"), 10);
+    const offset = Number.isFinite(requestedOffset) ? Math.min(10000, Math.max(0, requestedOffset)) : 0;
     const sql = neon(databaseUrl);
     const rows = await sql`SELECT id, "caseNumber", "targetId", "moderatorId", type, reason, "createdAt", metadata
       FROM "ModerationCase"
