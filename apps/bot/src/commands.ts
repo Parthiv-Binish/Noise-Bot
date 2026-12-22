@@ -44,4 +44,6 @@ export const commandDefinitions = [
     .addUserOption((o) => o.setName("member").setDescription("Member whose messages will be removed").setRequired(true))
     .addStringOption((o) => o.setName("scope").setDescription("Where to scan for the member's messages").addChoices({ name: "This channel", value: "channel" }, { name: "Entire server", value: "server" }))
     .addIntegerOption((o) => o.setName("scan_limit").setDescription("Total messages to inspect (1–5000)").setMinValue(1).setMaxValue(5000))
+    .addStringOption((o) => o.setName("date_after").setDescription("Only messages on or after this date (YYYY-MM-DD)").setMaxLength(10))
+    .addStringOption((o) => o.setName("date_before").setDescription("Only messages before this date (YYYY-MM-DD)").setMaxLength(10))
 ].map((command) => command.toJSON());
