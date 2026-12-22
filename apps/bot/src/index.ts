@@ -69,6 +69,7 @@ async function canModerateTarget(guildId: string, actorId: string, targetId: str
 
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Noise Bot online as ${readyClient.user.tag} · Application ID ${readyClient.application.id}`);
+  console.log(`Connected guilds: ${readyClient.guilds.cache.map((guild) => `${guild.name} (${guild.id})`).join(", ") || "none"}`);
   try {
     const guildId = process.env.DISCORD_GUILD_ID;
     if (guildId) await readyClient.application.commands.set(commandDefinitions, guildId);
