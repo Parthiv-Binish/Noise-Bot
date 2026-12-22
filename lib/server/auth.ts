@@ -33,7 +33,7 @@ function cookieMap(req: VercelRequest): Record<string, string> {
   }).filter(([key]) => key));
 }
 function secureCookie(name: string, value: string, maxAge: number): string {
-  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+  const secure = appUrl().startsWith("https://") ? "; Secure" : "";\n  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly${secure}; SameSite=Lax; Max-Age=${maxAge}`;
 }
 function clearCookie(name: string): string {
   return secureCookie(name, "", 0);
@@ -107,7 +107,7 @@ export async function requireDashboardAccess(req: VercelRequest, res: VercelResp
   ]);
   const roleIds = new Set<string>(member.roles ?? []);
   const permissions = (roles as any[])
-    .filter((role) => roleIds.has(role.id))
+    .filter((role) => role.id === guild.id || roleIds.has(role.id))
     .reduce((value, role) => value | BigInt(role.permissions), 0n);
   const owner = guild.owner_id === session.userId;
   const allowed = owner || (permissions & 8n) === 8n || (permissions & 32n) === 32n;
@@ -119,7 +119,7 @@ export async function requireDashboardAccess(req: VercelRequest, res: VercelResp
 }
 export function handleMethod(req: VercelRequest, res: VercelResponse, method: string): boolean {
   if (req.method !== method) {
-    res.setHeader("Allow", method);
+    res.setHeader("Cache-Control", "no-store");\n    res.setHeader("Allow", method);
     res.status(405).json({ error: "Method not allowed." });
     return false;
   }
