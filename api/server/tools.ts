@@ -44,6 +44,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const safeAutomod = {
         enabled: automod.enabled === true, bannedWords,
         blockLinks: automod.blockLinks === true, antiSpam: automod.antiSpam === true,
+        repeatMessage: automod.repeatMessage === true, maxRepeats: Math.min(5, Math.max(2, Number(automod.maxRepeats) || 3)),
         maxMessages: Math.min(15, Math.max(2, Number(automod.maxMessages) || 5)),
         windowSeconds: Math.min(30, Math.max(2, Number(automod.windowSeconds) || 5))
       };
