@@ -5,18 +5,25 @@ Discord server management bot with moderation commands, PostgreSQL case history,
 ## Current features
 
 ### Discord bot
-- `/ping`, `/warn`, `/warnings`, `/timeout`, `/kick`, `/ban`, and `/purge-user` (registered automatically when the bot starts).
-- Permission and role-hierarchy checks for member moderation.
-- User purge can scan the current channel or accessible server text channels, has a configurable global scan limit, previews matches, requires confirmation from the initiating moderator, and records counts without storing message contents.
-- Prisma persistence for moderation cases and audit events.
+- Slash commands: `/ping`, `/warn`, `/warnings`, `/timeout`, `/untimeout`, `/kick`, `/ban`, `/unban`, and `/purge-user`.
+- Permission and role-hierarchy checks, moderation cases and audit records.
+- User-message cleanup with channel/server scope, date filters, scan cap, preview and moderator confirmation.
+- Configurable banned-word, link and message-burst auto-moderation.
+- Temporary voice rooms created from a configured lobby and removed when empty.
+- Scheduled message delivery from the persistent PostgreSQL queue.
 
 ### Dashboard and API
-- Discord OAuth2 sign-in with state validation and an HMAC-signed, HttpOnly, Secure, SameSite=Lax session cookie.
-- Each protected API request checks current guild membership and requires server owner, Manage Server, or Administrator access.
-- Live Discord server overview (member estimate, channel count, role count).
-- Dashboard actions for warn, timeout, kick and ban, with explicit confirmation, server-side permission and role-hierarchy checks, and audit records.
-- Moderation case history and audit log backed by the same PostgreSQL database as the bot.
-- Vercel Node API routes and React/Vite frontend.
+- Discord OAuth2 sign-in and permission-checked server access.
+- Live server overview, moderation cases and audit history.
+- Moderation actions including unban and remove timeout.
+- Publish posts/announcements, create roles and channels, assign/remove roles.
+- Auto-moderation rules, temporary voice configuration, scheduled posts.
+- Member search and user-message cleanup by date and channel.
+- Persistent automation settings and scheduled-message queue in PostgreSQL.
+
+**Important Discord setup:** Auto-moderation requires the **Message Content Intent** to be enabled in Discord Developer Portal (Bot → Privileged Gateway Intents). The bot also needs View Channel, Read Message History, Manage Messages, Manage Channels and Move Members permissions for the relevant features. After enabling the intent, redeploy/restart the Render worker.
+
+**Hosting limitation:** Render Free services can sleep when idle. A sleeping worker cannot process gateway events or deliver scheduled posts until it wakes. Uptime monitoring may reduce sleeping but does not guarantee uninterrupted operation.
 
 ## Repository layout
 
