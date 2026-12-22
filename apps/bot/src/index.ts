@@ -4,6 +4,7 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  ChannelType,
   Client,
   Events,
   GatewayIntentBits,
@@ -174,57 +175,91 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await interaction.reply({ content: "You need Manage Messages permission.", ephemeral: true });
         return;
       }
-      const channel = interaction.channel;
-      if (!channel?.isTextBased() || !("messages" in channel)) {
-        await interaction.reply({ content: "Use this command in a server text channel.", ephemeral: true });
-        return;
-      }
-      const textChannel = channel as TextChannel;
-      const botMember = await guild.members.fetchMe();
-      const channelPermissions = textChannel.permissionsFor(botMember);
-      if (!channelPermissions?.has([
-        PermissionFlagsBits.ViewChannel,
-        PermissionFlagsBits.ReadMessageHistory,
-        PermissionFlagsBits.ManageMessages
-      ])) {
-        await interaction.reply({ content: "I need View Channel, Read Message History and Manage Messages here.", ephemeral: true });
-        return;
-      }
 
       const target = interaction.options.getUser("member", true);
       if (target.bot) {
         await interaction.reply({ content: "Bot messages are excluded.", ephemeral: true });
         return;
       }
-      const scanLimit = interaction.options.getInteger("scan_limit") ?? 500;
-      await interaction.deferReply({ ephemeral: true });
 
-      const matches: Message[] = [];
-      let scanned = 0;
-      let before: string | undefined;
-      while (scanned < scanLimit) {
-        const pageLimit = Math.min(100, scanLimit - scanned);
-        const page = await textChannel.messages.fetch({ limit: pageLimit, ...(before ? { before } : {}) });
-        if (!page.size) break;
-        scanned += page.size;
-        for (const message of page.values()) if (message.author.id === target.id) matches.push(message);
-        before = page.last()?.id;
-        if (!before || page.size < pageLimit) break;
+      const scope = interaction.options.getString("scope") ?? "channel";
+      const scanLimit = interaction.options.getInteger("scan_limit") ?? 1000;
+      const botMember = await guild.members.fetchMe();
+      let selectedChannels: TextChannel[] = [];
+
+      if (scope === "server") {
+        selectedChannels = guild.channels.cache
+          .filter((candidate) => candidate.type === ChannelType.GuildText || candidate.type === ChannelType.GuildAnnouncement)
+          .map((candidate) => candidate as TextChannel);
+      } else {
+        const current = interaction.channel;
+        if (!current || (current.type !== ChannelType.GuildText && current.type !== ChannelType.GuildAnnouncement)) {
+          await interaction.reply({ content: "Use this command in a server text channel, or select the entire server scope.", ephemeral: true });
+          return;
+        }
+        selectedChannels = [current as TextChannel];
       }
 
+      const requiredChannelPermissions = [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.ReadMessageHistory,
+        PermissionFlagsBits.ManageMessages
+      ];
+      const accessibleChannels = selectedChannels.filter((candidate) =>
+        candidate.permissionsFor(botMember)?.has(requiredChannelPermissions)
+      );
+      let skippedChannels = selectedChannels.length - accessibleChannels.length;
+      if (!accessibleChannels.length) {
+        await interaction.reply({ content: "I do not have View Channel, Read Message History and Manage Messages in any selected text channel.", ephemeral: true });
+        return;
+      }
+
+      await interaction.deferReply({ ephemeral: true });
+      const matchesByChannel = new Map<TextChannel, Message[]>();
+      let scanned = 0;
+
+      for (const textChannel of accessibleChannels) {
+        if (scanned >= scanLimit) break;
+        const channelMatches: Message[] = [];
+        let before: string | undefined;
+        try {
+          while (scanned < scanLimit) {
+            const pageLimit = Math.min(100, scanLimit - scanned);
+            const page = await textChannel.messages.fetch({ limit: pageLimit, ...(before ? { before } : {}) });
+            if (!page.size) break;
+            scanned += page.size;
+            for (const message of page.values()) if (message.author.id === target.id) channelMatches.push(message);
+            before = page.last()?.id;
+            if (!before || page.size < pageLimit) break;
+          }
+        } catch {
+          skippedChannels++;
+        }
+        if (channelMatches.length) matchesByChannel.set(textChannel, channelMatches);
+      }
+
+      const matches = [...matchesByChannel.values()].flat();
+      const scanLimitReached = scanned >= scanLimit;
       if (!matches.length) {
-        await interaction.editReply(`No messages by <@${target.id}> found in ${scanned} scanned messages.`);
+        await interaction.editReply(
+          `No messages by <@${target.id}> found in ${scanned} scanned messages. Channels skipped: ${skippedChannels}.${scanLimitReached ? " Scan limit reached; increase scan_limit for a wider search." : ""}`
+        );
         return;
       }
 
       const recent = matches.filter((message) => Date.now() - message.createdTimestamp < FOURTEEN_DAYS);
       const old = matches.filter((message) => Date.now() - message.createdTimestamp >= FOURTEEN_DAYS);
+      const channelSummary = [...matchesByChannel.entries()]
+        .slice(0, 8)
+        .map(([textChannel, channelMessages]) => `<#${textChannel.id}>: ${channelMessages.length}`)
+        .join(" · ");
+      const moreChannels = matchesByChannel.size > 8 ? ` · +${matchesByChannel.size - 8} more channels` : "";
       const buttons = new ActionRowBuilder<ButtonBuilder>().addComponents(
         new ButtonBuilder().setCustomId("purge-confirm").setLabel("Confirm deletion").setStyle(ButtonStyle.Danger),
         new ButtonBuilder().setCustomId("purge-cancel").setLabel("Cancel").setStyle(ButtonStyle.Secondary)
       );
       await interaction.editReply({
-        content: `**Cleanup preview**\nTarget: <@${target.id}> · Channel: <#${textChannel.id}>\nScanned: ${scanned} · Matched: ${matches.length}\nRecent: ${recent.length} · Older than 14 days: ${old.length}\n\nThis cannot be undone. Confirm within 30 seconds.`,
+        content: `**Cleanup preview**\nTarget: <@${target.id}> · Scope: ${scope === "server" ? "Entire server" : "This channel"}\nChannels scanned: ${accessibleChannels.length - (skippedChannels > 0 ? skippedChannels : 0)} · Channels skipped: ${skippedChannels}\nMessages scanned: ${scanned} · Matched: ${matches.length}\nRecent: ${recent.length} · Older than 14 days: ${old.length}\n${channelSummary}${moreChannels}\n${scanLimitReached ? "Scan limit reached; some older messages may remain. " : ""}\nThis cannot be undone. Confirm within 30 seconds.`,
         components: [buttons]
       });
 
@@ -242,34 +277,39 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await button.update({ content: "Cleanup running…", components: [] });
         let deleted = 0;
         let failed = 0;
-        for (let index = 0; index < recent.length; index += 100) {
-          const group = recent.slice(index, index + 100);
-          try {
-            if (group.length === 1) {
-              await group[0]!.delete();
-              deleted++;
-            } else {
-              const result = await textChannel.bulkDelete(group, true);
-              deleted += result.size;
-              failed += group.length - result.size;
+        for (const [textChannel, channelMessages] of matchesByChannel) {
+          const recentMessages = channelMessages.filter((message) => Date.now() - message.createdTimestamp < FOURTEEN_DAYS);
+          const oldMessages = channelMessages.filter((message) => Date.now() - message.createdTimestamp >= FOURTEEN_DAYS);
+          for (let index = 0; index < recentMessages.length; index += 100) {
+            const group = recentMessages.slice(index, index + 100);
+            try {
+              if (group.length === 1) {
+                await group[0]!.delete();
+                deleted++;
+              } else {
+                const result = await textChannel.bulkDelete(group, true);
+                deleted += result.size;
+                failed += group.length - result.size;
+              }
+            } catch {
+              failed += group.length;
             }
-          } catch {
-            failed += group.length;
           }
-        }
-        for (const message of old) {
-          try {
-            await message.delete();
-            deleted++;
-          } catch {
-            failed++;
+          for (const message of oldMessages) {
+            try {
+              await message.delete();
+              deleted++;
+            } catch {
+              failed++;
+            }
           }
         }
         await recordCase(guild.id, target.id, actorId, "PURGE_USER", "Confirmed user-message cleanup", {
-          channelId: textChannel.id, scanned, matched: matches.length, deleted, failed
+          scope, channelsScanned: accessibleChannels.length, channelsSkipped: skippedChannels,
+          scanned, matched: matches.length, deleted, failed, scanLimitReached
         });
         await button.editReply({
-          content: `Cleanup finished · Deleted: **${deleted}** · Failed/skipped: **${failed}** · Scanned: **${scanned}**`
+          content: `Cleanup finished · Deleted: **${deleted}** · Failed/skipped: **${failed}** · Scanned: **${scanned}** · Scope: **${scope}**`
         });
       });
       collector.on("end", async (collected) => {
