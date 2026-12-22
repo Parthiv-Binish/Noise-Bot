@@ -5,7 +5,7 @@
 1. Create an application in the Discord Developer Portal and add a bot.
 2. Copy the bot token, Application ID and OAuth2 client secret into the environment variables described below.
 3. Add the redirect URI `https://YOUR_VERCEL_DOMAIN/api/auth/discord` under OAuth2 > Redirects.
-4. Enable Server Members Intent and Message Content Intent. Message Content is required for message-history scanning.
+4. No privileged Gateway intents are required by the current bot. It reads message authors and IDs for cleanup without reading message content. Do not enable privileged intents unless a future feature explicitly needs them.
 5. Invite the bot with `bot` and `applications.commands` scopes. Grant only the permissions required by the commands: View Channels, Read Message History, Send Messages, Manage Messages, Moderate Members, Kick Members and Ban Members.
 
 ## Environment
@@ -34,7 +34,7 @@ npm run deploy:commands
 npm run dev:bot
 ```
 
-Set `DISCORD_GUILD_ID` during development for immediate guild command updates; omit it to register global commands.
+On startup, the bot automatically registers its slash commands. Set `DISCORD_GUILD_ID` for immediate guild-only registration during setup; omit it to register global commands (which can take time to propagate).
 
 ## Dashboard development
 
