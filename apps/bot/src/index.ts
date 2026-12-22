@@ -562,7 +562,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       return;
     }
 
-    if (interaction.commandName === "automod") {
+    if (interaction.commandName === "automod" || interaction.commandName === "badwords") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) {
         await interaction.reply({ content: "You need Manage Server permission to configure automatic moderation.", ephemeral: true });
         return;
@@ -604,7 +604,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         return;
       }
 
-      if (subcommand === "add-word") {
+      if (subcommand === "add-word" || subcommand === "add") {
         const word = interaction.options.getString("word", true).trim().toLowerCase().replace(/\s+/g, " ");
         if (!word || word.length > 80) {
           await interaction.reply({ content: "Enter a word or phrase between 1 and 80 characters.", ephemeral: true });
@@ -627,7 +627,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         return;
       }
 
-      if (subcommand === "remove-word") {
+      if (subcommand === "remove-word" || subcommand === "remove") {
         const word = interaction.options.getString("word", true).trim().toLowerCase().replace(/\s+/g, " ");
         const nextWords = words.filter((entry) => entry !== word);
         if (nextWords.length === words.length) {
@@ -639,7 +639,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         return;
       }
 
-      if (subcommand === "list-words") {
+      if (subcommand === "list-words" || subcommand === "list") {
         const listing = words.length
           ? words.map((word, index) => `${index + 1}. \`${word}\``).join("\n")
           : "No blocked words configured.";
