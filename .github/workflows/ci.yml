@@ -22,3 +22,5 @@ jobs:
         run: npm run build:bot
       - name: Build dashboard
         run: npm run build:dashboard
+      - name: Typecheck API routes
+        run: npm run typecheck:api
