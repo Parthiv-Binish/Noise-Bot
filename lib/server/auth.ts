@@ -122,8 +122,8 @@ export async function requireDashboardAccess(req: VercelRequest, res: VercelResp
   return { session, guildId: config.guildId, member, guild, roles };
 }
 export function handleMethod(req: VercelRequest, res: VercelResponse, method: string): boolean {
+  res.setHeader("Cache-Control", "no-store");
   if (req.method !== method) {
-    res.setHeader("Cache-Control", "no-store");
     res.setHeader("Allow", method);
     res.status(405).json({ error: "Method not allowed." });
     return false;
