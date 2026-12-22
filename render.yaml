@@ -1,12 +1,13 @@
 services:
-  - type: worker
-    name: noise-bot-worker
+  - type: web
+    name: noise-bot-free
     runtime: docker
     region: singapore
-    plan: starter
+    plan: free
     branch: feature/production-foundation
     dockerfilePath: ./Dockerfile
     dockerContext: .
+    healthCheckPath: /healthz
     autoDeploy: true
     envVars:
       - key: NODE_ENV
