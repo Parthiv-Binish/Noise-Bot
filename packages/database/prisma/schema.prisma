@@ -1,25 +1,35 @@
-generator client { provider = "prisma-client-js" }
-datasource db { provider = "postgresql" url = env("DATABASE_URL") }
-model ModerationCase {
- id String @id @default(cuid())
- caseNumber Int @default(autoincrement())
- guildId String
- targetId String
- moderatorId String
- type String
- reason String
- metadata Json?
- createdAt DateTime @default(now())
- @@index([guildId,targetId,createdAt])
- @@index([guildId,type,createdAt])
+generator client {
+  provider = "prisma-client-js"
 }
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model ModerationCase {
+  id          String   @id @default(cuid())
+  caseNumber  Int      @unique @default(autoincrement())
+  guildId     String
+  targetId    String
+  moderatorId String
+  type        String
+  reason      String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  @@index([guildId, targetId, createdAt])
+  @@index([guildId, type, createdAt])
+}
+
 model AuditEvent {
- id String @id @default(cuid())
- guildId String
- actorId String
- action String
- targetId String?
- metadata Json?
- createdAt DateTime @default(now())
- @@index([guildId,createdAt])
+  id        String   @id @default(cuid())
+  guildId   String
+  actorId   String
+  action    String
+  targetId  String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([guildId, createdAt])
 }
