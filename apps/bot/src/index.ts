@@ -96,7 +96,7 @@ client.on(Events.MessageCreate, async (message) => {
     history.push(now);
     spamWindows.set(key, history);
     const spam = config.antiSpam === true && history.length > Math.max(2, config.maxMessages ?? 5);
-    const normalized = content.replace(/\\s+/g, " ").trim();
+    const normalized = content.replace(/\s+/g, " ").trim();
     const previous = repeatedMessages.get(key);
     const repeatCount = previous && previous.value === normalized && now - previous.timestamp < 30_000 ? previous.count + 1 : 1;
     repeatedMessages.set(key, { value: normalized, count: repeatCount, timestamp: now });
@@ -299,8 +299,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const saveConfig = async (next: typeof config) => {
         await prisma.guildSettings.upsert({
           where: { guildId: guild.id },
-          create: { guildId: guild.id, automod: next as Prisma.InputJsonObject },
-          update: { automod: next as Prisma.InputJsonObject }
+          create: { guildId: guild.id, automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject },
+          update: { automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject }
         });
         await prisma.auditEvent.create({
           data: {
@@ -323,7 +323,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
 
       if (subcommand === "add-word") {
-        const word = interaction.options.getString("word", true).trim().toLowerCase().replace(/\\s+/g, " ");
+        const word = interaction.options.getString("word", true).trim().toLowerCase().replace(/\s+/g, " ");
         if (!word || word.length > 80) {
           await interaction.reply({ content: "Enter a word or phrase between 1 and 80 characters.", ephemeral: true });
           return;
@@ -346,7 +346,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
 
       if (subcommand === "remove-word") {
-        const word = interaction.options.getString("word", true).trim().toLowerCase().replace(/\\s+/g, " ");
+        const word = interaction.options.getString("word", true).trim().toLowerCase().replace(/\s+/g, " ");
         const nextWords = words.filter((entry) => entry !== word);
         if (nextWords.length === words.length) {
           await interaction.reply({ content: "That exact word or phrase is not in the blocked list.", ephemeral: true });
@@ -359,7 +359,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
       if (subcommand === "list-words") {
         const listing = words.length
-          ? words.map((word, index) => `${index + 1}. \`${word}\``).join("\\n")
+          ? words.map((word, index) => `${index + 1}. \`${word}\``).join("\n")
           : "No blocked words configured.";
         await interaction.reply({ content: `**Blocked words (${words.length}/100)**\\n${listing}`, ephemeral: true });
         return;
@@ -374,7 +374,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
             `Link filter: **${config.blockLinks ? "Enabled" : "Disabled"}**`,
             `Anti-spam: **${config.antiSpam ? "Enabled" : "Disabled"}**`,
             `Repeated messages: **${config.repeatMessage ? "Enabled" : "Disabled"}**`
-          ].join("\\n"),
+          ].join("\n"),
           ephemeral: true
         });
         return;
