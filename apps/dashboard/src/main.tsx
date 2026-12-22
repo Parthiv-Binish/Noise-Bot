@@ -29,6 +29,7 @@ function App() {
   async function load() {
     setRefreshing(true);
     setError("");
+    setDataWarning("");
     try {
       const me = await api<{ authenticated: boolean; user?: User; guild?: { id: string; name: string; icon?: string | null } }>("/api/auth/me");
       if (!me.authenticated || !me.user) {
