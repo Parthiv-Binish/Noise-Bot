@@ -18,6 +18,34 @@ export const commandDefinitions = [
     .addSubcommand((s) => s.setName("status").setDescription("Show automatic moderation status.")),
 
   new SlashCommandBuilder()
+    .setName("welcome")
+    .setDescription("Configure automatic welcome DMs with server rules.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addSubcommand((s) => s.setName("set-rules").setDescription("Enable welcome DMs and set the rules sent to new members.")
+      .addStringOption((o) => o.setName("rules").setDescription("Rules message sent by DM to every new member").setRequired(true).setMaxLength(1800)))
+    .addSubcommand((s) => s.setName("disable").setDescription("Stop sending welcome rule DMs."))
+    .addSubcommand((s) => s.setName("status").setDescription("Show welcome DM configuration.")),
+  new SlashCommandBuilder()
+    .setName("announce")
+    .setDescription("Send a message to a server channel.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((o) => o.setName("channel").setDescription("Destination text or announcement channel").addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true))
+    .addStringOption((o) => o.setName("message").setDescription("Announcement text").setRequired(true).setMaxLength(2000)),
+  new SlashCommandBuilder()
+    .setName("create-channel")
+    .setDescription("Create a server channel.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+    .addStringOption((o) => o.setName("name").setDescription("Channel name").setRequired(true).setMaxLength(100))
+    .addStringOption((o) => o.setName("type").setDescription("Channel type").setRequired(true).addChoices(
+      { name: "Text", value: "text" }, { name: "Announcement", value: "announcement" },
+      { name: "Voice", value: "voice" }, { name: "Category", value: "category" }
+    )),
+  new SlashCommandBuilder()
+    .setName("create-role")
+    .setDescription("Create a server role.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addStringOption((o) => o.setName("name").setDescription("Role name").setRequired(true).setMaxLength(100)),
+  new SlashCommandBuilder()
     .setName("ping")
     .setDescription("Check Noise Bot response."),
   new SlashCommandBuilder()
