@@ -28,7 +28,7 @@ Discord server management bot with moderation commands, PostgreSQL case history,
 
 ## Local setup
 
-Requirements: Node.js 20+, npm 10+, PostgreSQL and a Discord application.
+Requirements: Node.js 26+, npm 10+, PostgreSQL and a Discord application.
 
 ```bash
 cp .env.example .env
