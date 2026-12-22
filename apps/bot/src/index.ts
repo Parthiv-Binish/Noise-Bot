@@ -353,6 +353,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           create: { guildId: guild.id, tempVoiceLobbyId: lobby.id, tempVoiceCategoryId: category?.id ?? null },
           update: { tempVoiceLobbyId: lobby.id, tempVoiceCategoryId: category?.id ?? null }
         });
+        await sendBotActionLog(guild, "TEMP_VOICE_CONFIGURED", actorId, "Temporary voice lobby configured: <#" + lobby.id + ">." + (category ? " Category: <#" + category.id + ">." : "")).catch((error) => console.error("Temp voice config log failed", error));
         await interaction.reply({ content: `Temporary voice rooms enabled. Lobby: <#${lobby.id}>.${category ? ` Category: <#${category.id}>.` : ""}`, ephemeral: true });
         return;
       }
@@ -361,6 +362,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           where: { guildId: guild.id }, create: { guildId: guild.id },
           update: { tempVoiceLobbyId: null, tempVoiceCategoryId: null }
         });
+        await sendBotActionLog(guild, "TEMP_VOICE_DISABLED", actorId, "Disabled automatic temporary voice room creation.").catch((error) => console.error("Temp voice disable log failed", error));
         await interaction.reply({ content: "Temporary voice room creation is now disabled.", ephemeral: true });
         return;
       }
@@ -699,6 +701,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
       const heading = interaction.options.getString("title")?.trim() || "Choose your server roles";
       await (destination as TextChannel).send({ content: heading, components: rows, allowedMentions: { parse: [] } });
+      await sendBotActionLog(guild, "SELF_ROLE_PANEL_POSTED", actorId, "Posted self-service role panel in <#" + destination.id + "> with " + roles.length + " roles.").catch((error) => console.error("Role panel log failed", error));
       await interaction.reply({ content: "Self-service role panel posted.", ephemeral: true });
       return;
     }
