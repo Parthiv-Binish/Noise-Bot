@@ -50,6 +50,13 @@ export const commandDefinitions = [
     .addUserOption((o) => o.setName("member").setDescription("Member to ban").setRequired(true))
     .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(500)),
   new SlashCommandBuilder()
+  new SlashCommandBuilder()
+    .setName("duty-panel")
+    .setDescription("Post a moderator On Duty / Off Duty button panel.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addChannelOption((o) => o.setName("channel").setDescription("Text channel for the duty panel").addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true))
+    .addRoleOption((o) => o.setName("on_duty_role").setDescription("Existing On Duty role").setRequired(true))
+    .addRoleOption((o) => o.setName("off_duty_role").setDescription("Existing Off Duty role").setRequired(true)),
     .setName("role-panel")
     .setDescription("Post buttons for members to choose approved self-service roles.")
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
