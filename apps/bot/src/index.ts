@@ -249,7 +249,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         return;
       }
       const destination = interaction.options.getChannel("channel", true);
-      if (!destination.isTextBased() || !("send" in destination)) {
+      if (destination.type !== ChannelType.GuildText && destination.type !== ChannelType.GuildAnnouncement) {
         await interaction.reply({ content: "Choose a text or announcement channel.", ephemeral: true });
         return;
       }
