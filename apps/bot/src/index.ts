@@ -234,8 +234,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const goingOnDuty = status === "on";
       const addRole = goingOnDuty ? onDutyRole : offDutyRole;
       const removeRole = goingOnDuty ? offDutyRole : onDutyRole;
-      await member.roles.remove(removeRole, "Moderator duty status changed from duty panel");
       await member.roles.add(addRole, "Moderator duty status changed from duty panel");
+      await member.roles.remove(removeRole, "Moderator duty status changed from duty panel");
       await prisma.auditEvent.create({ data: {
         guildId: guild.id, actorId: interaction.user.id, targetId: interaction.user.id,
         action: goingOnDuty ? "MODERATOR_ON_DUTY" : "MODERATOR_OFF_DUTY",
