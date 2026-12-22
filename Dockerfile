@@ -15,4 +15,4 @@ COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/apps/bot/package.json ./apps/bot/package.json
 COPY --from=build /app/apps/bot/dist ./apps/bot/dist
 COPY --from=build /app/packages/database/prisma ./packages/database/prisma
-CMD ["npm", "--workspace", "@noise-bot/bot", "run", "start"]
+CMD ["node", "apps/bot/dist/index.js"]
