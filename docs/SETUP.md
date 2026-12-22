@@ -16,7 +16,8 @@ Set these server-side variables. Never use a `VITE_` prefix for secrets.
 - `DISCORD_CLIENT_ID` — Discord application ID.
 - `DISCORD_CLIENT_SECRET` — OAuth2 client secret for that same application.
 - `DISCORD_GUILD_ID` — the server the dashboard manages.
-- `DATABASE_URL` — PostgreSQL connection string shared by bot and dashboard.
+- `DATABASE_URL` — pooled PostgreSQL connection string shared by bot and dashboard runtime.
+- `DATABASE_URL_UNPOOLED` — direct PostgreSQL connection string used by Prisma schema pushes and migrations.
 - `SESSION_SECRET` — random secret with at least 32 characters.
 - `APP_URL` — exact HTTPS origin of the dashboard, without a trailing slash.
 
