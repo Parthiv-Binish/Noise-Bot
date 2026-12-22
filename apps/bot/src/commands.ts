@@ -94,10 +94,11 @@ export const commandDefinitions = [
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((s) => s.setName("setup-daily").setDescription("Enable automatic good morning and evening posts.")
       .addChannelOption((o) => o.setName("channel").setDescription("Channel for daily greetings").addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true))
-      .addStringOption((o) => o.setName("morning").setDescription("Morning time in 24h format, e.g. 08:00").setRequired(true).setMaxLength(5))
-      .addStringOption((o) => o.setName("evening").setDescription("Evening time in 24h format, e.g. 19:00").setRequired(true).setMaxLength(5)))
+      .addStringOption((o) => o.setName("morning").setDescription("Optional morning time (default 08:00 IST)").setRequired(false).setMaxLength(5))
+      .addStringOption((o) => o.setName("evening").setDescription("Optional evening time (default 19:00 IST)").setRequired(false).setMaxLength(5)))
     .addSubcommand((s) => s.setName("disable-daily").setDescription("Disable automatic daily greetings."))
     .addSubcommand((s) => s.setName("appreciate").setDescription("Post a community appreciation message.")
+      .addChannelOption((o) => o.setName("channel").setDescription("Destination channel (default: current channel)").addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
       .addStringOption((o) => o.setName("message").setDescription("Optional personal appreciation").setMaxLength(1500))),
   new SlashCommandBuilder()
     .setName("birthday")
@@ -107,6 +108,7 @@ export const commandDefinitions = [
       .addIntegerOption((o) => o.setName("day").setDescription("Birth day").setMinValue(1).setMaxValue(31).setRequired(true)))
     .addSubcommand((s) => s.setName("remove").setDescription("Remove your saved birthday."))
     .addSubcommand((s) => s.setName("wish").setDescription("Post a birthday wish for a member.")
+      .addChannelOption((o) => o.setName("channel").setDescription("Destination channel (default: current channel)").addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
       .addUserOption((o) => o.setName("member").setDescription("Member to celebrate").setRequired(true))),
 
   new SlashCommandBuilder()
