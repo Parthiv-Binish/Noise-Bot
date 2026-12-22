@@ -1,102 +1,55 @@
 # Noise Bot
 
-A custom Discord server management and moderation platform with slash commands and a web dashboard.
+Custom Discord server management bot with slash commands, persistent moderation records and a web dashboard foundation.
 
-## Product direction
+## Included in this repository
 
-Noise Bot is designed for one owner-managed Discord server first, with a multi-server-ready architecture. Features should be configurable per guild, permission-gated, auditable, and safe by default.
+- Discord.js v14 bot: `/ping`, `/warn`, `/warnings`, `/timeout`, `/kick`, `/ban`, `/purge-user`.
+- PostgreSQL + Prisma schema for moderation cases and audit events.
+- Confirm-before-delete workflow for current-channel user-message cleanup.
+- React + Vite responsive dashboard shell.
+- Setup, feature roadmap and security documentation.
 
-## Core feature roadmap
+## Structure
 
-### 1. Advanced moderation
-- Warn, warning history, notes, timeout, kick, ban, temporary ban and unban.
-- Case IDs, moderator attribution, reason, timestamps and searchable case history.
-- Bulk user-message cleanup by channel or across accessible text channels.
-- Cleanup filters: user, date range, channel, attachment-only, links-only, keyword (optional).
-- Dry-run preview, explicit confirmation, progress, cancellation and audit summary.
-- Message cleanup must respect Discord's 14-day bulk-delete restriction; older messages require individual deletion with API-aware rate-limit handling.
-- Slowmode, channel lock/unlock, server lockdown and quarantine role workflows.
+- `apps/bot` — Discord bot and slash-command registration.
+- `apps/dashboard` — React + Vite dashboard starter.
+- `packages/database` — Prisma schema and shared database client.
+- `docs` — setup, security and feature roadmap.
 
-### 2. Anti-raid and automoderation
-- Join-rate spike detection and configurable raid thresholds.
-- New-account-age checks, mention spam, repeated messages, invite/link filters.
-- Configurable word/regex rules with actions: log, delete, warn, timeout or quarantine.
-- Raid mode: pause invites, restrict new members, enable verification and notify staff.
-- Allowlist for trusted roles, channels, domains and users.
-- Every automatic action includes a reason and audit record.
+## Quick start
 
-### 3. Member management
-- User profile card: join date, account age, roles, warnings, cases and recent moderation events.
-- Join/leave history and nickname/role change logs.
-- Temporary roles, scheduled role expiry and role menus.
-- Welcome messages, onboarding prompts and autoroles.
-- Staff notes visible only to authorized moderators.
+Requirements: Node.js 20+, npm 10+, PostgreSQL and a Discord application.
 
-### 4. Tickets and support
-- Configurable ticket panels and categories.
-- Claim, assign, close, reopen, transcript and staff-only notes.
-- Ticket response-time metrics and feedback rating.
-- Permission-safe private ticket channels.
+```bash
+cp .env.example .env
+npm install
+npm run db:generate
+npm run db:push
+npm run deploy:commands
+npm run dev:bot
+```
 
-### 5. Server operations
-- Separate log destinations for moderation, members, messages, roles and channels.
-- Channel/role configuration snapshots and backup/restore with preview.
-- Scheduled announcements, recurring reminders and event countdowns.
-- Temporary voice channels (join-to-create) and cleanup.
-- Giveaway and community event tools.
+Configure `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, optional `DISCORD_GUILD_ID` and `DATABASE_URL` in `.env`. See [docs/SETUP.md](docs/SETUP.md) for the Developer Portal setup. Run the dashboard with `npm run dev:dashboard`.
 
-### 6. Dashboard and analytics
-- Discord OAuth2; verify Manage Server/Administrator permission on every guild operation.
-- Live overview, moderation queue, case search and member lookup.
-- Visual automod rule builder and audit log.
-- Per-feature enable/disable switches and configurable thresholds.
-- Charts for joins, leaves, moderation actions and ticket volume.
+## Message cleanup behavior
 
-## Message cleanup command proposal
+`/purge-user` scans a bounded number of recent messages in the current text channel, previews the matches and requires a second confirmation from the moderator who started the operation. It bulk-deletes eligible messages and individually deletes messages older than Discord's 14-day bulk-delete window. Cross-channel cleanup is not enabled in this release.
 
-**/purge-user**
+## Dashboard status
 
-Options:
-- **member**: target member (required)
-- **scope**: current channel or all accessible text channels
-- **after / before**: optional date bounds
-- **limit**: optional maximum messages to scan/delete
-- **attachments**: optional only messages with attachments
-- **links**: optional only messages containing links
-- **dry_run**: preview without deleting
+The dashboard is currently a frontend shell. Discord OAuth, authenticated API routes, live guild data and dashboard write controls are not implemented yet. It does not display fabricated server metrics.
 
-Safety:
-- Require Manage Messages; cross-channel mode additionally checks the bot's View Channel, Read Message History and Manage Messages permissions in every channel.
-- Show estimated count and scope, then require a second confirmation.
-- Never silently delete; provide progress and final deleted/skipped/failed counts.
-- Use bulk deletion only for eligible messages within Discord's 14-day window, in batches of at most 100. Delete older messages individually and obey live API rate-limit responses.
-- Log who requested the cleanup, target, scope, filters, counts and result. Do not store message bodies in audit logs.
+## Safety principles
 
-## Suggested command groups
+- Least-privilege permissions; never require Administrator by default.
+- Check moderator permissions, bot permissions and role hierarchy.
+- Preview and confirm destructive operations.
+- Record moderator, target, reason, scope and result; do not log deleted message bodies.
+- Keep secrets in environment variables, never in Git.
 
-- Moderation: /warn, /warnings, /note, /timeout, /untimeout, /kick, /ban, /tempban, /unban, /purge, /purge-user
-- Safety: /lockdown, /unlockdown, /slowmode, /quarantine, /raidmode
-- Member tools: /userinfo, /case, /history, /role, /temprole
-- Operations: /ticket, /announce, /backup, /restore, /poll, /remind
+See [docs/FEATURES.md](docs/FEATURES.md) for the roadmap and [docs/SECURITY.md](docs/SECURITY.md) for safeguards.
 
-## Delivery order
+## License
 
-1. Foundation: bot runtime, database migrations, OAuth dashboard, permission checks and audit trail.
-2. Moderation: cases, warnings, temp actions and safe message cleanup.
-3. Safety: automod, anti-spam, anti-raid and lockdown.
-4. Community: tickets, role menus, onboarding and announcements.
-5. Operations: backups, analytics, scheduled jobs and integrations.
-
-## Technical principles
-
-- Node.js + discord.js for the bot/API; React + Vite for the dashboard; PostgreSQL for durable state.
-- No hardcoded guild IDs, channels, role IDs, secrets or configuration.
-- Least-privilege bot permissions; never require Administrator by default.
-- Check both the invoking moderator's permissions and the bot's effective permissions.
-- Parse Discord rate-limit responses rather than hardcoding API limits.
-- Use idempotent jobs, structured logs, migrations and tests for destructive actions.
-- Keep tokens and OAuth secrets in deployment environment variables only.
-
-## Current repository state
-
-Initial project specification. Implementation files and deployment configuration are to be added in subsequent commits.
+No license has been selected. All rights reserved by default until the repository owner adds one.
