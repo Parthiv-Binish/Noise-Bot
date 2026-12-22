@@ -18,6 +18,19 @@ export const commandDefinitions = [
     .addSubcommand((s) => s.setName("status").setDescription("Show automatic moderation status.")),
 
   new SlashCommandBuilder()
+    .setName("badwords")
+    .setDescription("Manage the server's blocked words list.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addSubcommand((s) => s.setName("enable").setDescription("Enable blocked-word filtering."))
+    .addSubcommand((s) => s.setName("disable").setDescription("Disable blocked-word filtering."))
+    .addSubcommand((s) => s.setName("add").setDescription("Add a blocked word or phrase.")
+      .addStringOption((o) => o.setName("word").setDescription("Word or phrase to block").setRequired(true).setMaxLength(80)))
+    .addSubcommand((s) => s.setName("remove").setDescription("Remove a blocked word or phrase.")
+      .addStringOption((o) => o.setName("word").setDescription("Exact word or phrase to remove").setRequired(true).setMaxLength(80)))
+    .addSubcommand((s) => s.setName("list").setDescription("List blocked words."))
+    .addSubcommand((s) => s.setName("status").setDescription("Show blocked-word filter status.")),
+
+  new SlashCommandBuilder()
     .setName("welcome")
     .setDescription("Configure automatic welcome DMs with server rules.")
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
