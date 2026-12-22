@@ -5,6 +5,18 @@ const manageMessages = PermissionFlagsBits.ManageMessages;
 
 export const commandDefinitions = [
   new SlashCommandBuilder()
+    .setName("vc-access")
+    .setDescription("Manage temporary access to a private voice channel.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+    .addSubcommand(s => s.setName("invite").setDescription("Grant temporary voice access.")
+      .addChannelOption(o => o.setName("channel").setDescription("Private voice channel").addChannelTypes(ChannelType.GuildVoice).setRequired(true))
+      .addUserOption(o => o.setName("member").setDescription("Member to invite").setRequired(true))
+      .addIntegerOption(o => o.setName("minutes").setDescription("Duration in minutes (default 15)").setMinValue(1).setMaxValue(1440)))
+    .addSubcommand(s => s.setName("remove").setDescription("End temporary voice access now.")
+      .addChannelOption(o => o.setName("channel").setDescription("Voice channel").addChannelTypes(ChannelType.GuildVoice).setRequired(true))
+      .addUserOption(o => o.setName("member").setDescription("Member to remove").setRequired(true))),
+
+  new SlashCommandBuilder()
     .setName("automod")
     .setDescription("Manage Noise Bot automatic moderation.")
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
