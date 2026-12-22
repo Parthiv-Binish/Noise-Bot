@@ -211,6 +211,43 @@ client.once(Events.ClientReady, async (readyClient) => {
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.inGuild() || !interaction.guild) return;
   const guild = interaction.guild;
+  if (interaction.isButton() && interaction.customId.startsWith("moderator-duty:")) {
+    if (!hasPermission(interaction, PermissionFlagsBits.ModerateMembers)) {
+      await interaction.reply({ content: "Only moderators with Moderate Members permission can change duty status.", ephemeral: true });
+      return;
+    }
+    const [, status, onDutyRoleId, offDutyRoleId] = interaction.customId.split(":");
+    if (!onDutyRoleId || !offDutyRoleId || onDutyRoleId === offDutyRoleId) {
+      await interaction.reply({ content: "This duty panel is misconfigured. Ask an administrator to repost it.", ephemeral: true });
+      return;
+    }
+    try {
+      const [onDutyRole, offDutyRole, member, botMember] = await Promise.all([
+        guild.roles.fetch(onDutyRoleId), guild.roles.fetch(offDutyRoleId),
+        guild.members.fetch(interaction.user.id), guild.members.fetchMe()
+      ]);
+      if (!onDutyRole || !offDutyRole || !onDutyRole.editable || !offDutyRole.editable ||
+          !botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+        await interaction.reply({ content: "I cannot manage one or both duty roles. Check Manage Roles and ensure both roles are below my highest role.", ephemeral: true });
+        return;
+      }
+      const goingOnDuty = status === "on";
+      const addRole = goingOnDuty ? onDutyRole : offDutyRole;
+      const removeRole = goingOnDuty ? offDutyRole : onDutyRole;
+      await member.roles.remove(removeRole, "Moderator duty status changed from duty panel");
+      await member.roles.add(addRole, "Moderator duty status changed from duty panel");
+      await prisma.auditEvent.create({ data: {
+        guildId: guild.id, actorId: interaction.user.id, targetId: interaction.user.id,
+        action: goingOnDuty ? "MODERATOR_ON_DUTY" : "MODERATOR_OFF_DUTY",
+        metadata: { addedRoleId: addRole.id, removedRoleId: removeRole.id, source: "duty-panel" }
+      } }).catch((error) => console.error("Moderator duty audit failed", error));
+      await interaction.reply({ content: goingOnDuty ? "You are now **On Duty**." : "You are now **Off Duty**.", ephemeral: true });
+    } catch (error) {
+      console.error("Moderator duty toggle failed", error);
+      if (!interaction.replied) await interaction.reply({ content: "Could not update your duty status. Please try again or contact an administrator.", ephemeral: true }).catch(() => undefined);
+    }
+    return;
+  }
   if (interaction.isButton() && interaction.customId.startsWith("self-role:")) {
     const roleId = interaction.customId.slice("self-role:".length);
     try {
@@ -244,6 +281,38 @@ client.on(Events.InteractionCreate, async (interaction) => {
   const actorId = interaction.user.id;
 
   try {
+    if (interaction.commandName === "duty-panel") {
+      if (!hasPermission(interaction, PermissionFlagsBits.ManageRoles)) {
+        await interaction.reply({ content: "You need Manage Roles permission to post the moderator duty panel.", ephemeral: true });
+        return;
+      }
+      const destination = interaction.options.getChannel("channel", true);
+      const onDutyRoleId = interaction.options.getRole("on_duty_role", true).id;
+      const offDutyRoleId = interaction.options.getRole("off_duty_role", true).id;
+      if (onDutyRoleId === offDutyRoleId) {
+        await interaction.reply({ content: "Choose two different roles for On Duty and Off Duty.", ephemeral: true });
+        return;
+      }
+      const [onDutyRole, offDutyRole, botMember] = await Promise.all([
+        guild.roles.fetch(onDutyRoleId), guild.roles.fetch(offDutyRoleId), guild.members.fetchMe()
+      ]);
+      if (!onDutyRole || !offDutyRole || onDutyRole.managed || offDutyRole.managed ||
+          !onDutyRole.editable || !offDutyRole.editable ||
+          !botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+        await interaction.reply({ content: "I cannot assign these roles. Give me Manage Roles and move my bot role above both duty roles.", ephemeral: true });
+        return;
+      }
+      const buttons = new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder().setCustomId(`moderator-duty:on:${onDutyRole.id}:${offDutyRole.id}`).setLabel("Go On Duty").setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId(`moderator-duty:off:${onDutyRole.id}:${offDutyRole.id}`).setLabel("Go Off Duty").setStyle(ButtonStyle.Secondary)
+      );
+      await (destination as TextChannel).send({
+        content: "**Moderator Duty Status**\\nUse the buttons below to update your status. Only members with the Discord **Moderate Members** permission can use this panel. Your On Duty and Off Duty roles will be switched automatically.",
+        components: [buttons], allowedMentions: { parse: [] }
+      });
+      await interaction.reply({ content: "Moderator duty panel posted.", ephemeral: true });
+      return;
+    }
     if (interaction.commandName === "role-panel") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageRoles)) {
         await interaction.reply({ content: "You need Manage Roles permission.", ephemeral: true });
