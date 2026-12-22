@@ -50,6 +50,7 @@ model ScheduledMessage {
   channelId String
   content   String
   sendAt    DateTime
+  repeatEveryMinutes Int?
   sentAt    DateTime?
   createdBy String
   createdAt DateTime @default(now())
