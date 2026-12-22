@@ -14,7 +14,7 @@ Required environment variables:
 - `DISCORD_TOKEN` — bot token from the Discord Developer Portal.
 - `DISCORD_CLIENT_ID` — Discord application ID.
 - `DISCORD_GUILD_ID` — optional development guild for fast command registration.
-- `DATABASE_URL` — shared PostgreSQL connection string.
+- `DATABASE_URL` — pooled PostgreSQL connection string for bot and dashboard runtime.\n- `DATABASE_URL_UNPOOLED` — direct PostgreSQL connection string for Prisma schema pushes and migrations.
 
 Set secrets in the worker host. Do not commit a real `.env` file.
 
