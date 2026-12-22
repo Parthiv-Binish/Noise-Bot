@@ -1,10 +1,46 @@
-import { SlashCommandBuilder } from "discord.js";
+import { PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+
+const moderator = PermissionFlagsBits.ModerateMembers;
+const manageMessages = PermissionFlagsBits.ManageMessages;
+
 export const commandDefinitions = [
- new SlashCommandBuilder().setName("ping").setDescription("Check Noise Bot response."),
- new SlashCommandBuilder().setName("warn").setDescription("Record a member warning.").addUserOption(o=>o.setName("member").setDescription("Member").setRequired(true)).addStringOption(o=>o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(500)),
- new SlashCommandBuilder().setName("warnings").setDescription("View recent warnings.").addUserOption(o=>o.setName("member").setDescription("Member").setRequired(true)),
- new SlashCommandBuilder().setName("timeout").setDescription("Timeout a member.").addUserOption(o=>o.setName("member").setDescription("Member").setRequired(true)).addIntegerOption(o=>o.setName("minutes").setDescription("1–40320 minutes").setMinValue(1).setMaxValue(40320).setRequired(true)).addStringOption(o=>o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(500)),
- new SlashCommandBuilder().setName("kick").setDescription("Kick a member.").addUserOption(o=>o.setName("member").setDescription("Member").setRequired(true)).addStringOption(o=>o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(500)),
- new SlashCommandBuilder().setName("ban").setDescription("Ban a member.").addUserOption(o=>o.setName("member").setDescription("Member").setRequired(true)).addStringOption(o=>o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(500)),
- new SlashCommandBuilder().setName("purge-user").setDescription("Preview then delete a member's messages in this channel.").addUserOption(o=>o.setName("member").setDescription("Target member").setRequired(true)).addIntegerOption(o=>o.setName("scan_limit").setDescription("Messages to inspect (1–1000)").setMinValue(1).setMaxValue(1000))
-].map(c=>c.toJSON());
+  new SlashCommandBuilder()
+    .setName("ping")
+    .setDescription("Check Noise Bot response."),
+  new SlashCommandBuilder()
+    .setName("warn")
+    .setDescription("Record a member warning.")
+    .setDefaultMemberPermissions(moderator)
+    .addUserOption((o) => o.setName("member").setDescription("Member to warn").setRequired(true))
+    .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(500)),
+  new SlashCommandBuilder()
+    .setName("warnings")
+    .setDescription("View a member's recent warnings.")
+    .setDefaultMemberPermissions(moderator)
+    .addUserOption((o) => o.setName("member").setDescription("Member to inspect").setRequired(true)),
+  new SlashCommandBuilder()
+    .setName("timeout")
+    .setDescription("Temporarily prevent a member from interacting.")
+    .setDefaultMemberPermissions(moderator)
+    .addUserOption((o) => o.setName("member").setDescription("Member to timeout").setRequired(true))
+    .addIntegerOption((o) => o.setName("minutes").setDescription("Duration (1–40320 minutes)").setMinValue(1).setMaxValue(40320).setRequired(true))
+    .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(500)),
+  new SlashCommandBuilder()
+    .setName("kick")
+    .setDescription("Remove a member from this server.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.KickMembers)
+    .addUserOption((o) => o.setName("member").setDescription("Member to kick").setRequired(true))
+    .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(500)),
+  new SlashCommandBuilder()
+    .setName("ban")
+    .setDescription("Ban a member from this server.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
+    .addUserOption((o) => o.setName("member").setDescription("Member to ban").setRequired(true))
+    .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(500)),
+  new SlashCommandBuilder()
+    .setName("purge-user")
+    .setDescription("Preview then delete a member's messages in this channel.")
+    .setDefaultMemberPermissions(manageMessages)
+    .addUserOption((o) => o.setName("member").setDescription("Member whose messages will be removed").setRequired(true))
+    .addIntegerOption((o) => o.setName("scan_limit").setDescription("Messages to inspect (1–1000)").setMinValue(1).setMaxValue(1000))
+].map((command) => command.toJSON());
