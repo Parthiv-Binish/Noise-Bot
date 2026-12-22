@@ -15,7 +15,7 @@
 - Persistent GuildSettings and ScheduledMessage database tables.
 
 ## Requires external setup
-- Enable **Message Content Intent** under Discord Developer Portal → Bot → Privileged Gateway Intents, then redeploy the bot.
+- Enable **Message Content Intent** under Discord Developer Portal → Bot → Privileged Gateway Intents, then set `ENABLE_MESSAGE_CONTENT_INTENT=true` in Render and redeploy the bot.
 - Grant the bot Manage Messages, Manage Channels, Move Members, View Channel and Read Message History as needed.
 - Keep the Render worker awake for continuous automod, voice events and scheduled delivery. Render Free may sleep while idle.
 
