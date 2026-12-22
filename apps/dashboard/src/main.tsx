@@ -1,13 +1,13 @@
 import { StrictMode, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { Activity, ShieldCheck, Users, MessageSquare, Settings, ArrowUpRight, Terminal, LockKeyhole, LogOut, RefreshCw, Hash, ScrollText, Server, ChevronRight } from "lucide-react";
+import { Activity, ShieldCheck, Users, MessageSquare, Settings, ArrowUpRight, Terminal, LockKeyhole, LogOut, RefreshCw, Hash, ScrollText, Server, ChevronRight, Filter, Trash2, Plus } from "lucide-react";
 import "./style.css";
 
 type User = { id: string; username: string; avatar: string | null };
 type Guild = { id: string; name: string; icon?: string | null; memberCount: number | null; presenceCount: number | null; channelCount: number; roleCount: number; verificationLevel: number };
 type Case = { id: string; caseNumber: number; targetId: string; moderatorId: string; type: string; reason: string; createdAt: string };
-type Audit = { id: string; actorId: string; action: string; targetId: string | null; createdAt: string };
+type Audit = { id: string; actorId: string; action: string; targetId: string | null; createdAt: string };\ntype BadWord = { id?: string; word: string; language: string; createdAt?: string };
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { credentials: "same-origin", ...init });
@@ -30,7 +30,7 @@ function App() {
   const [actionReason, setActionReason] = useState("");
   const [actionMinutes, setActionMinutes] = useState("60");
   const [actionBusy, setActionBusy] = useState(false);
-  const [actionMessage, setActionMessage] = useState("");
+  const [actionMessage, setActionMessage] = useState("");\n  const [builtins, setBuiltins] = useState<string[]>([]);\n  const [customWords, setCustomWords] = useState<BadWord[]>([]);\n  const [newWord, setNewWord] = useState("");\n  const [newWordLanguage, setNewWordLanguage] = useState("custom");\n  const [wordSearch, setWordSearch] = useState("");\n  const [wordMessage, setWordMessage] = useState("");\n  const [wordBusy, setWordBusy] = useState(false);
 
 
   async function load() {
@@ -86,9 +86,36 @@ function App() {
       setActionBusy(false);
     }
   }
+  async function loadBadWords() {
+    try {
+      const result = await api<{ builtins: string[]; custom: BadWord[] }>("/api/badwords");
+      setBuiltins(result.builtins);
+      setCustomWords(result.custom);
+    } catch (e) {
+      setWordMessage(e instanceof Error ? e.message : "Could not load the profanity dictionary.");
+    }
+  }
+  useEffect(() => { if (tab === "badwords" && user) void loadBadWords(); }, [tab, user]);
+  async function addBadWord() {
+    setWordBusy(true); setWordMessage("");
+    try {
+      await api("/api/badwords", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ word: newWord, language: newWordLanguage }) });
+      setNewWord(""); setWordMessage("Word added to this server's filter."); await loadBadWords();
+    } catch (e) { setWordMessage(e instanceof Error ? e.message : "Could not add word."); }
+    finally { setWordBusy(false); }
+  }
+  async function removeBadWord(word: string) {
+    if (!window.confirm(`Remove "${word}" from this server's custom filter?`)) return;
+    setWordBusy(true); setWordMessage("");
+    try {
+      await api("/api/badwords", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ word }) });
+      setWordMessage(`Removed "${word}" from the custom filter.`); await loadBadWords();
+    } catch (e) { setWordMessage(e instanceof Error ? e.message : "Could not remove word."); }
+    finally { setWordBusy(false); }
+  }
   const nav = [
     { id: "overview", label: "Overview", icon: Activity },
-    { id: "moderation", label: "Moderation", icon: ShieldCheck },
+    { id: "moderation", label: "Moderation", icon: ShieldCheck },\n    { id: "badwords", label: "Bad words", icon: Filter },
     { id: "audit", label: "Audit log", icon: ScrollText },
     { id: "members", label: "Members", icon: Users },
     { id: "settings", label: "Configuration", icon: Settings }
@@ -132,6 +159,21 @@ function App() {
       {tab === "moderation" && <>{actionPanel}<div className="section-head"><div><h2>Moderation cases</h2><p>Persistent case history from the connected database.</p></div></div><CaseTable cases={cases}/></>}
       {tab === "audit" && <><div className="section-head"><div><h2>Audit log</h2><p>Action metadata only. Message contents are not stored.</p></div></div><div className="table-wrap"><table><thead><tr><th>Action</th><th>Actor</th><th>Target</th><th>Time</th></tr></thead><tbody>{audit.map(event => <tr key={event.id}><td><span className="type">{event.action}</span></td><td>{event.actorId}</td><td>{event.targetId || "—"}</td><td>{new Date(event.createdAt).toLocaleString()}</td></tr>)}{!audit.length && <EmptyRow text="No audit events found or database is not connected yet."/>}</tbody></table></div></>}
       {tab === "members" && <>{actionPanel}<div className="placeholder"><Users/><h2>Member moderation</h2><p>Use a Discord user ID to warn, timeout, kick or ban a member. Enable Developer Mode in Discord and use Copy User ID.</p></div></>}
+      {tab === "badwords" && <>
+        <section className="action-panel">
+          <div className="section-head"><div><h2>Multilingual profanity filter</h2><p>Built-in English, Malayalam and Manglish dictionary plus custom words saved per server.</p></div><button className="text-button" onClick={() => void loadBadWords()}><RefreshCw size={14}/> Refresh</button></div>
+          <div className="action-grid">
+            <label>Word or phrase<input className="form-input" value={newWord} maxLength={80} onChange={e => setNewWord(e.target.value)} placeholder="Enter a word or phrase"/></label>
+            <label>Language<select className="form-input" value={newWordLanguage} onChange={e => setNewWordLanguage(e.target.value)}><option value="custom">Other</option><option value="english">English</option><option value="malayalam">Malayalam</option><option value="manglish">Manglish</option></select></label>
+          </div>
+          <div className="action-footer"><span>Only server managers can edit this dictionary.</span><button className="action-submit" disabled={wordBusy || !newWord.trim()} onClick={() => void addBadWord()}><Plus size={14}/> Add word</button></div>
+          {wordMessage && <div className={wordMessage.includes("added") || wordMessage.includes("Removed") ? "action-success" : "error"}>{wordMessage}</div>}
+        </section>
+        <div className="section-head"><div><h2>Built-in dictionary</h2><p>{builtins.length} built-in entries · Read-only and shared with the bot.</p></div></div>
+        <div className="word-cloud">{builtins.map((word, i) => <span key={i}>{word}</span>)}</div>
+        <div className="section-head"><div><h2>Custom server words</h2><p>{customWords.length} custom entries · Additions apply to live message filtering.</p></div><input className="form-input word-search" value={wordSearch} onChange={e => setWordSearch(e.target.value)} placeholder="Search custom words"/></div>
+        <div className="table-wrap"><table><thead><tr><th>Word / phrase</th><th>Language</th><th>Added</th><th>Action</th></tr></thead><tbody>{customWords.filter(item => item.word.toLocaleLowerCase().includes(wordSearch.toLocaleLowerCase())).map(item => <tr key={item.id || item.word}><td>{item.word}</td><td>{item.language}</td><td>{item.createdAt ? new Date(item.createdAt).toLocaleDateString() : "—"}</td><td><button className="remove-word" disabled={wordBusy} onClick={() => void removeBadWord(item.word)}><Trash2 size={14}/> Remove</button></td></tr>)}{!customWords.length && <EmptyRow text="No custom words yet. Add one above; built-in words are already active."/>}</tbody></table></div>
+      </>}
       {tab === "settings" && <div className="placeholder"><Settings/><h2>Noise Bot configuration</h2><p>Bot commands are registered automatically on startup. Discord OAuth and database credentials remain server-side. Manage secrets in Vercel and Render environment settings; never place them in browser code.</p></div>}
       <div className="bottom"><div><b>Noise Bot · Controlled moderation.</b><p>Every dashboard request verifies your Discord identity and server permissions.</p></div><a href="https://github.com/Parthiv-Binish/Noise-Bot" target="_blank" rel="noreferrer">Source code <ArrowUpRight/></a></div>
       <footer>NOISE BOT · COMMUNITY MANAGEMENT, WITH CONTROL.</footer>
