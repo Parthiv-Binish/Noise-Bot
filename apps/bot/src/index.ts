@@ -159,6 +159,7 @@ client.on(Events.GuildMemberAdd, async (member) => {
       "If you have questions, please contact a moderator."
     ].join("\\n");
     await member.send({ content: message, allowedMentions: { parse: [] } });
+    await sendBotActionLog(member.guild, "WELCOME_DM_SENT", client.user?.id ?? "0", "Welcome rules DM delivered to " + member.user.tag + ".", member.id).catch((error) => console.error("Welcome DM log failed", error));
     console.log(`Sent welcome rules DM to ${member.user.tag} in ${member.guild.id}.`);
   } catch (error) {
     console.warn(`Could not send welcome rules DM to member ${member.id}; their DMs may be closed.`, error);
@@ -181,6 +182,7 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
           ]
         });
         temporaryVoiceChannels.add(channel.id);
+        await sendBotActionLog(newState.guild, "TEMP_VOICE_CREATED", client.user?.id ?? "0", "Created temporary voice channel <#" + channel.id + "> for " + member.user.tag + ".", member.id).catch((error) => console.error("Temp voice log failed", error));
         await member.voice.setChannel(channel).catch(async () => {
           temporaryVoiceChannels.delete(channel.id);
           await channel.delete().catch(() => undefined);
@@ -192,6 +194,7 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
       if (oldChannel && oldChannel.members.size === 0) {
         temporaryVoiceChannels.delete(oldChannel.id);
         await oldChannel.delete().catch(() => undefined);
+        await sendBotActionLog(oldState.guild, "TEMP_VOICE_DELETED", client.user?.id ?? "0", "Deleted empty temporary voice channel " + oldChannel.name + " (" + oldChannel.id + ").").catch((error) => console.error("Temp voice deletion log failed", error));
       }
     }
   } catch (error) {
@@ -209,6 +212,8 @@ async function dispatchScheduledMessages() {
       const channel = await client.channels.fetch(job.channelId);
       if (!channel || !channel.isTextBased() || !("send" in channel)) throw new Error("Scheduled destination is unavailable.");
       const sentMessage = await channel.send({ content: job.content, allowedMentions: { parse: [] } });
+      const jobGuild = "guildId" in job ? await client.guilds.fetch(job.guildId).catch(() => null) : null;
+      if (jobGuild) await sendBotActionLog(jobGuild, "SCHEDULED_POST_SENT", client.user?.id ?? "0", "Scheduled post sent to <#" + job.channelId + "> · Message ID " + sentMessage.id + ".").catch((error) => console.error("Scheduled post log failed", error));
       if ("type" in channel && channel.type === ChannelType.GuildAnnouncement) {
         await sentMessage.crosspost().catch((error) => console.error("Announcement crosspost failed", job.id, error));
       }
@@ -468,6 +473,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           create: { guildId: guild.id, automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject },
           update: { automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject }
         });
+        await sendBotActionLog(guild, "WELCOME_RULES_DISABLED", actorId, "Disabled welcome rule DMs.").catch((error) => console.error("Welcome disable log failed", error));
         await interaction.reply({ content: "Welcome rule DMs are now **disabled**.", ephemeral: true });
         return;
       }
@@ -515,6 +521,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const kind = interaction.options.getString("type", true);
       const type = kind === "voice" ? ChannelType.GuildVoice : kind === "announcement" ? ChannelType.GuildAnnouncement : kind === "category" ? ChannelType.GuildCategory : ChannelType.GuildText;
       const created = await guild.channels.create({ name, type });
+      await sendBotActionLog(guild, "CHANNEL_CREATED", actorId, "Created channel " + created.name + " (" + created.id + "), type: " + type + ".").catch((error) => console.error("Channel creation log failed", error));
       await interaction.reply({ content: `Created channel <#${created.id}>.`, ephemeral: true });
       return;
     }
@@ -526,6 +533,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
       const name = interaction.options.getString("name", true).trim();
       const role = await guild.roles.create({ name, reason: `Created by ${interaction.user.tag} using Noise Bot` });
+      await sendBotActionLog(guild, "ROLE_CREATED", actorId, "Created role " + role.name + " (" + role.id + ").").catch((error) => console.error("Role creation log failed", error));
       await interaction.reply({ content: `Created role **${role.name}** (${role.id}).`, ephemeral: true });
       return;
     }
