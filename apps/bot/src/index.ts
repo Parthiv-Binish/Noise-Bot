@@ -296,7 +296,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         action: goingOnDuty ? "MODERATOR_ON_DUTY" : "MODERATOR_OFF_DUTY",
         metadata: { addedRoleId: addRole.id, removedRoleId: removeRole.id, source: "duty-panel" }
       } }).catch((error) => console.error("Moderator duty audit failed", error));
-      await sendBotActionLog(guild, goingOnDuty ? "MODERATOR_ON_DUTY" : "MODERATOR_OFF_DUTY", actorId, "Moderator changed duty status.").catch((error) => console.error("Duty log failed", error));
+      await sendBotActionLog(guild, goingOnDuty ? "MODERATOR_ON_DUTY" : "MODERATOR_OFF_DUTY", interaction.user.id, "Moderator changed duty status.").catch((error) => console.error("Duty log failed", error));
       await interaction.reply({ content: goingOnDuty ? "You are now **On Duty**." : "You are now **Off Duty**.", ephemeral: true });
     } catch (error) {
       console.error("Moderator duty toggle failed", error);
