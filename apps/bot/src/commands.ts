@@ -50,6 +50,10 @@ export const commandDefinitions = [
     .addUserOption((o) => o.setName("member").setDescription("Member to ban").setRequired(true))
     .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(500)),
   new SlashCommandBuilder()
+    .setName("self-role")
+    .setDescription("Toggle a server-approved self-service role.")
+    .addStringOption((o) => o.setName("role_id").setDescription("Role ID from the approved self-service role list").setRequired(true)),
+  new SlashCommandBuilder()
     .setName("purge-user")
     .setDescription("Preview then delete a member's messages in this channel or across the server.")
     .setDefaultMemberPermissions(manageMessages)
