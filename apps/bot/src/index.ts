@@ -341,11 +341,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
       const subcommand = interaction.options.getSubcommand();
       const targetUser = interaction.options.getUser("member", true);
-      const role = interaction.options.getRole("role", true);
-      const [member, actor, botMember] = await Promise.all([
-        guild.members.fetch(targetUser.id), guild.members.fetch(actorId), guild.members.fetchMe()
+      const roleOption = interaction.options.getRole("role", true);
+      const [member, actor, botMember, role] = await Promise.all([
+        guild.members.fetch(targetUser.id), guild.members.fetch(actorId), guild.members.fetchMe(),
+        guild.roles.fetch(roleOption.id)
       ]);
-      if (role.managed || !role.editable || !botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+      if (!role || role.managed || !role.editable || !botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
         await interaction.reply({ content: "I cannot manage that role. Check my Manage Roles permission and role hierarchy.", ephemeral: true });
         return;
       }
@@ -376,12 +377,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await interaction.reply({ content: "You need Manage Server permission to schedule posts.", ephemeral: true });
         return;
       }
-      const channel = interaction.options.getChannel("channel", true);
+      const channelOption = interaction.options.getChannel("channel", true);
+      const channel = await guild.channels.fetch(channelOption.id);
       const content = interaction.options.getString("message", true).trim();
       const sendAt = new Date(interaction.options.getString("send_at", true));
       const repeat = interaction.options.getString("repeat") ?? "none";
       const repeatEveryMinutes = repeat === "hourly" ? 60 : repeat === "daily" ? 1440 : repeat === "weekly" ? 10080 : null;
-      if (!channel.isTextBased() || !("send" in channel) || !Number.isFinite(sendAt.getTime()) ||
+      if (!channel || !channel.isTextBased() || !("send" in channel) || !Number.isFinite(sendAt.getTime()) ||
           sendAt.getTime() < Date.now() + 60_000 || sendAt.getTime() > Date.now() + 365 * 86_400_000) {
         await interaction.reply({ content: "Choose a text channel and a valid future date/time (at least 1 minute and within 1 year).", ephemeral: true });
         return;
@@ -448,9 +450,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await interaction.reply({ content: "You need Manage Server permission to send announcements.", ephemeral: true });
         return;
       }
-      const channel = interaction.options.getChannel("channel", true);
+      const channelOption = interaction.options.getChannel("channel", true);
+      const channel = await guild.channels.fetch(channelOption.id);
       const content = interaction.options.getString("message", true).trim();
-      if (!channel.isTextBased() || !("send" in channel)) {
+      if (!channel || !channel.isTextBased() || !("send" in channel)) {
         await interaction.reply({ content: "Choose a text or announcement channel.", ephemeral: true });
         return;
       }
