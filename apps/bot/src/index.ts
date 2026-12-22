@@ -71,6 +71,12 @@ client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Noise Bot online as ${readyClient.user.tag} · Application ID ${readyClient.application.id}`);
   console.log(`Connected guilds: ${readyClient.guilds.cache.map((guild) => `${guild.name} (${guild.id})`).join(", ") || "none"}`);
   try {
+    await prisma.$connect();
+    console.log("Moderation database connected.");
+  } catch (error) {
+    console.error("Moderation database connection failed; moderation persistence is unavailable.", error);
+  }
+  try {
     const guildId = process.env.DISCORD_GUILD_ID;
     if (guildId) await readyClient.application.commands.set(commandDefinitions, guildId);
     else await readyClient.application.commands.set(commandDefinitions);
