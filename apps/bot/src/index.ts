@@ -70,8 +70,10 @@ async function canModerateTarget(guildId: string, actorId: string, targetId: str
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Noise Bot online as ${readyClient.user.tag} · Application ID ${readyClient.application.id}`);
   try {
-    await readyClient.application.commands.set(commandDefinitions, process.env.DISCORD_GUILD_ID);
-    console.log(`Registered ${commandDefinitions.length} slash commands${process.env.DISCORD_GUILD_ID ? " for the configured guild" : " globally"}.`);
+    const guildId = process.env.DISCORD_GUILD_ID;
+    if (guildId) await readyClient.application.commands.set(commandDefinitions, guildId);
+    else await readyClient.application.commands.set(commandDefinitions);
+    console.log(`Registered ${commandDefinitions.length} slash commands${guildId ? " for the configured guild" : " globally"}.`);
   } catch (error) {
     console.error("Slash command registration failed", error);
   }
