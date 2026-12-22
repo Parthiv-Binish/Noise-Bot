@@ -27,7 +27,8 @@ const client = new Client({
     GatewayIntentBits.MessageContent
   ]
 });
-const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;\nconst customWordCache = new Map<string, string[]>();
+const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;
+const customWordCache = new Map<string, string[]>();
 
 async function recordCase(
   guildId: string,
