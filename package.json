@@ -2,7 +2,11 @@
   "name": "noise-bot",
   "private": true,
   "version": "0.1.0",
-  "workspaces": ["apps/bot", "apps/dashboard", "packages/database"],
+  "workspaces": [
+    "apps/bot",
+    "apps/dashboard",
+    "packages/database"
+  ],
   "scripts": {
     "dev:bot": "npm --workspace @noise-bot/bot run dev",
     "build:bot": "npm --workspace @noise-bot/bot run build",
@@ -10,7 +14,8 @@
     "dev:dashboard": "npm --workspace @noise-bot/dashboard run dev",
     "build:dashboard": "npm --workspace @noise-bot/dashboard run build",
     "db:generate": "npm --workspace @noise-bot/database run generate",
-    "db:push": "npm --workspace @noise-bot/database run push"
+    "db:push": "npm --workspace @noise-bot/database run push",
+    "typecheck:api": "tsc -p tsconfig.api.json --noEmit"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2"
@@ -18,5 +23,7 @@
   "devDependencies": {
     "@vercel/node": "^5.3.0"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }
