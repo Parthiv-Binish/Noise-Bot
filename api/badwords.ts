@@ -39,11 +39,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         VALUES (${crypto.randomUUID()}, ${access.guildId}, ${word}, ${language}, ${access.session.userId})
         ON CONFLICT ("guildId", word) DO NOTHING RETURNING id, word, language, "createdAt"`;
       if (!inserted.length) return res.status(409).json({ error: "That word is already in the custom filter." });
+      await sql`INSERT INTO "AuditEvent" ("id", "guildId", "actorId", action, metadata) VALUES (${crypto.randomUUID()}, ${access.guildId}, ${access.session.userId}, 'BADWORD_ADDED', ${JSON.stringify({ word, language })}::jsonb)`;
       return res.status(201).json({ success: true, word: inserted[0] });
     }
 
     const deleted = await sql`DELETE FROM "BadWord" WHERE "guildId" = ${access.guildId} AND word = ${word} RETURNING word`;
     if (!deleted.length) return res.status(404).json({ error: "That word is not in the custom filter. Built-in words cannot be removed." });
+    await sql`INSERT INTO "AuditEvent" ("id", "guildId", "actorId", action, metadata) VALUES (${crypto.randomUUID()}, ${access.guildId}, ${access.session.userId}, 'BADWORD_REMOVED', ${JSON.stringify({ word })}::jsonb)`;
     return res.status(200).json({ success: true, word: deleted[0].word });
   } catch (error) {
     console.error("Bad-word management failed", error);
