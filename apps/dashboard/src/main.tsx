@@ -113,6 +113,7 @@ function App() {
   }
   const nav = [
     { id: "overview", label: "Overview", icon: Activity },
+    { id: "analytics", label: "Analytics", icon: Activity },
     { id: "moderation", label: "Moderation", icon: ShieldCheck },
     { id: "audit", label: "Audit log", icon: ScrollText },
     { id: "community", label: "Community hub", icon: MessageSquare },
@@ -152,6 +153,7 @@ function App() {
       <header><div><small>SERVER MANAGEMENT / {tab.toUpperCase()}</small><h1>{tab === "overview" ? "Control center" : nav.find(x => x.id === tab)?.label}</h1><p>Live server information and moderation records from Discord and PostgreSQL.</p></div><div className="header-actions"><button className="icon-button" onClick={() => void load()} disabled={refreshing}><RefreshCw className={refreshing ? "spin" : ""}/></button><div className="profile">{user.avatar ? <img src={user.avatar} alt=""/> : <span className="avatar">{user.username.slice(0,1).toUpperCase()}</span>}<span>{user.username}</span></div><button className="icon-button" title="Sign out" onClick={() => void logout()}><LogOut/></button></div></header>
       {error && <div className="error">{error}</div>}
       {dataWarning && <div className="warning">{dataWarning} The Discord connection may be active while the database is still being configured.</div>}
+      {tab === "analytics" && <AnalyticsPanel/>}
       {tab === "overview" && <>
         <section className="welcome"><div><span className="live-dot"></span> LIVE SERVER CONNECTION<h2>{guild?.name || "Your Discord server"}</h2><p>Discord API connection verified. Dashboard access is permission-checked on every request.</p></div><Server size={42}/></section>
         <div className="stats">
