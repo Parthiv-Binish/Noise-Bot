@@ -127,7 +127,8 @@ async function createTicketTranscript(guild: import("discord.js").Guild, channel
 }
 async function sendBotActionLog(guild: import("discord.js").Guild, action: string, actorId: string, details: string, targetId?: string) {
   const allChannels = await guild.channels.fetch().catch(() => null);
-  const serverLog = allChannels ? [...allChannels.values()].find(item => item && item.name === "server-logs" && item.isTextBased() && "send" in item) : null;
+  const destinationName = action.startsWith("BOT_") ? "bot-status" : "server-logs";
+  const serverLog = allChannels ? [...allChannels.values()].find(item => item && item.name === destinationName && item.isTextBased() && "send" in item) : null;
   const channel = serverLog ?? await findModerationLogChannel(guild);
   if (!channel || !channel.isTextBased() || !("send" in channel)) return;
   const embed = new EmbedBuilder().setColor(0x5865F2).setTitle("Noise Bot · " + action.replaceAll("_", " ")).setDescription(details.slice(0, 4000)).addFields(
