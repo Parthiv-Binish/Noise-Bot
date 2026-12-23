@@ -1,4 +1,4 @@
-import { Client, ChannelType, PermissionFlagsBits, Events, type GuildMember } from "discord.js";
+import { Client, ChannelType, PermissionFlagsBits, Events } from "discord.js";
 import { PrismaClient, Prisma } from "@prisma/client";
 
 type Config = { kind: string; channelId: string; memberId: string; roleId: string; minutes: number; message: string; enabled: boolean; time: string; status?: string; until?: number };
@@ -9,6 +9,14 @@ export function startDashboardControls(client: Client, db: PrismaClient) {
   const json = (value: unknown) => value as Prisma.InputJsonValue;
   async function log(guildId: string, actorId: string, action: string, metadata: unknown) {
     await db.auditEvent.create({ data: { guildId, actorId, action, metadata: json(metadata) } });
+    try {
+      const guild = await client.guilds.fetch(guildId);
+      const channels = await guild.channels.fetch();
+      const destination = channels.find(channel => channel?.name === "server-logs" && channel.isTextBased() && "send" in channel);
+      if (destination && destination.isTextBased() && "send" in destination) {
+        await destination.send({ content: "**Noise Bot · " + action.replaceAll("_", " ") + "**\\nActor: <@" + actorId + ">\\n" + JSON.stringify(metadata).slice(0, 1200), allowedMentions: { parse: [] } });
+      }
+    } catch (error) { console.error("Dashboard action Discord log failed", action, error); }
   }
   async function tick() {
     if (busy || !client.isReady()) return;
@@ -88,7 +96,7 @@ export function startDashboardControls(client: Client, db: PrismaClient) {
         const key = row.guildId + ":" + config.kind;
         if (seen.has(key)) continue;
         seen.add(key);
-        if (!config.enabled || config.kind !== "greetings" || !config.channelId || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(config.time || "")) continue;
+        if (!config.enabled || config.kind !== "greetings" || !config.channelId || !/^([01]\d|2[0-3]):[0-5]\d$/.test(config.time || "")) continue;
         const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
         const part = (name: string) => parts.find(item => item.type === name)?.value ?? "";
         const date = part("year") + "-" + part("month") + "-" + part("day");
