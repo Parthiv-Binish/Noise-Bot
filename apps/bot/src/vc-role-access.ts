@@ -1,6 +1,6 @@
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, ChannelType, PermissionFlagsBits,
-  type ButtonInteraction, type Guild, type VoiceState
+  type ButtonInteraction, type Guild, type VoiceState, type TextChannel
 } from "discord.js";
 
 export const VC_ACCESS_ROLE_ID = "1585235557393506354";
@@ -21,8 +21,8 @@ async function roleMemberCount(guild: Guild) {
 }
 
 export async function ensureVcAccessPanel(guild: Guild) {
-  let channel = guild.channels.cache.find(item =>
-    item.type === GuildChannelType.GuildText && item.name === VC_ACCESS_PANEL_CHANNEL_NAME
+  let channel: TextChannel | undefined = guild.channels.cache.find((item): item is TextChannel =>
+    item.type === ChannelType.GuildText && item.name === VC_ACCESS_PANEL_CHANNEL_NAME
   );
 
   if (!channel) {
@@ -34,7 +34,7 @@ export async function ensureVcAccessPanel(guild: Guild) {
     try {
       channel = await guild.channels.create({
         name: VC_ACCESS_PANEL_CHANNEL_NAME,
-        type: GuildChannelType.GuildText,
+        type: ChannelType.GuildText,
         topic: "Self-service temporary voice access. Use the button to request the VC access role.",
         permissionOverwrites: [
           {
