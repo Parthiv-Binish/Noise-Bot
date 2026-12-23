@@ -22,7 +22,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const custom = await sql`SELECT id, word, language, "createdAt" FROM "BadWord"
         WHERE "guildId" = ${access.guildId} ORDER BY word ASC`;
       return res.status(200).json({
-        builtins: getBuiltinWords(),
+        builtins: getBuiltinBlockedWords(),
         custom: custom.map((row) => ({ ...row, createdAt: row.createdAt })),
       });
     }
