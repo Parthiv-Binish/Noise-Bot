@@ -1,10 +1,10 @@
 import {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, PermissionFlagsBits,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, GuildChannelType, PermissionFlagsBits,
   type ButtonInteraction, type Guild, type VoiceState
 } from "discord.js";
 
 export const VC_ACCESS_ROLE_ID = "1585235557393506354";
-export const VC_ACCESS_PANEL_CHANNEL_ID = "1006555546981236796";
+export const VC_ACCESS_PANEL_CHANNEL_NAME = "vc-access";
 export const VC_ACCESS_ROLE_LIMIT = 3;
 export const VC_ACCESS_BUTTON_ID = "vc-role-access:request";
 
@@ -21,32 +21,50 @@ async function roleMemberCount(guild: Guild) {
 }
 
 export async function ensureVcAccessPanel(guild: Guild) {
-  console.log("Checking VC access panel destination", { guildId: guild.id, channelId: VC_ACCESS_PANEL_CHANNEL_ID });
-  const channel = await guild.channels.fetch(VC_ACCESS_PANEL_CHANNEL_ID).catch(error => {
-    console.error("VC access panel channel fetch failed", { guildId: guild.id, channelId: VC_ACCESS_PANEL_CHANNEL_ID, error });
-    return null;
-  });
+  let channel = guild.channels.cache.find(item =>
+    item.type === GuildChannelType.GuildText && item.name === VC_ACCESS_PANEL_CHANNEL_NAME
+  );
+
   if (!channel) {
-    console.error("VC access panel was not posted: configured channel was not found in this server", {
-      guildId: guild.id, channelId: VC_ACCESS_PANEL_CHANNEL_ID
-    });
-    return false;
-  }
-  if (!channel.isTextBased() || !("send" in channel)) {
-    console.error("VC access panel was not posted: configured destination is not a sendable text channel", {
-      guildId: guild.id, channelId: channel.id, channelType: channel.type
-    });
-    return false;
+    const botMember = await guild.members.fetchMe();
+    if (!botMember.permissions.has(PermissionFlagsBits.ManageChannels)) {
+      console.error("VC access channel was not created: bot is missing Manage Channels", { guildId: guild.id });
+      return false;
+    }
+    try {
+      channel = await guild.channels.create({
+        name: VC_ACCESS_PANEL_CHANNEL_NAME,
+        type: GuildChannelType.GuildText,
+        topic: "Self-service temporary voice access. Use the button to request the VC access role.",
+        permissionOverwrites: [
+          {
+            id: guild.roles.everyone.id,
+            allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory],
+            deny: [PermissionFlagsBits.SendMessages]
+          },
+          {
+            id: botMember.id,
+            allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageMessages]
+          }
+        ],
+        reason: "Create dedicated self-service temporary VC access panel channel"
+      });
+      console.log("Created dedicated VC access channel", { guildId: guild.id, channelId: channel.id });
+    } catch (error) {
+      console.error("VC access channel creation failed", { guildId: guild.id, error });
+      return false;
+    }
   }
 
   const botMember = await guild.members.fetchMe();
   const permissions = channel.permissionsFor(botMember);
-  const required = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
+  const required = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory];
   if (!permissions?.has(required)) {
-    console.error("VC access panel was not posted: bot is missing channel permissions", {
+    console.error("VC access panel cannot be posted: bot lacks channel permissions", {
       guildId: guild.id, channelId: channel.id,
       canView: Boolean(permissions?.has(PermissionFlagsBits.ViewChannel)),
-      canSend: Boolean(permissions?.has(PermissionFlagsBits.SendMessages))
+      canSend: Boolean(permissions?.has(PermissionFlagsBits.SendMessages)),
+      canReadHistory: Boolean(permissions?.has(PermissionFlagsBits.ReadMessageHistory))
     });
     return false;
   }
@@ -72,11 +90,13 @@ export async function ensureVcAccessPanel(guild: Guild) {
       "Press the button below to request access to the private voice channel.",
       "• Maximum **3 members** can hold access at once.",
       "• Your access role is removed automatically when you disconnect from voice.",
-      "• If all slots are occupied, try again when someone leaves."
+      "• This channel is read-only; use the button below to request access."
     ].join("\n"),
     components: [row]
   });
-  console.log("VC access panel posted successfully", { guildId: guild.id, channelId: channel.id, messageId: posted.id });
+  console.log("VC access panel posted successfully", {
+    guildId: guild.id, channelId: channel.id, channelName: channel.name, messageId: posted.id
+  });
   return true;
 }
 
