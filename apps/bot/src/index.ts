@@ -299,6 +299,21 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
   }
 });
 
+
+async function updateWorkerHeartbeats() {
+  const heartbeat = new Date().toISOString();
+  for (const guild of client.guilds.cache.values()) {
+    try {
+      const current = await prisma.guildSettings.findUnique({ where: { guildId: guild.id } });
+      const config = { ...((current?.automod ?? {}) as Record<string, unknown>), workerHeartbeatAt: heartbeat };
+      await prisma.guildSettings.upsert({
+        where: { guildId: guild.id },
+        create: { guildId: guild.id, automod: JSON.parse(JSON.stringify(config)) as Prisma.InputJsonObject },
+        update: { automod: JSON.parse(JSON.stringify(config)) as Prisma.InputJsonObject }
+      });
+    } catch (error) { console.error("Worker heartbeat update failed for " + guild.id, error); }
+  }
+}
 async function dispatchDailyCommunityMessages() {
   const now = new Date();
   for (const guild of client.guilds.cache.values()) {
@@ -450,7 +465,8 @@ client.once(Events.ClientReady, async (readyClient) => {
     console.error("Moderation database connection failed; moderation persistence is unavailable.", error);
   }
   for (const guild of readyClient.guilds.cache.values()) { await ensureGuildSetup(guild, prisma).catch(error => console.error("Automatic server setup failed", guild.id, error)); }
-  setInterval(() => { void expireVcAccess(client).catch((error) => console.error("VC expiry tick failed", error)); void dispatchScheduledMessages().catch((error) => console.error("Scheduler tick failed", error)); void dispatchDailyCommunityMessages().catch((error) => console.error("Community scheduler tick failed", error)); void dispatchGiveaways().catch((error) => console.error("Giveaway scheduler tick failed", error)); void dispatchScheduledActions().catch((error) => console.error("Scheduled moderation tick failed", error)); }, 30_000);
+  await updateWorkerHeartbeats();
+  setInterval(() => { void expireVcAccess(client).catch((error) => console.error("VC expiry tick failed", error)); void dispatchScheduledMessages().catch((error) => console.error("Scheduler tick failed", error)); void dispatchDailyCommunityMessages().catch((error) => console.error("Community scheduler tick failed", error)); void dispatchGiveaways().catch((error) => console.error("Giveaway scheduler tick failed", error)); void dispatchScheduledActions().catch((error) => console.error("Scheduled moderation tick failed", error)); void updateWorkerHeartbeats().catch((error) => console.error("Worker heartbeat tick failed", error)); }, 30_000);
   try {
     const configuredGuildId = process.env.DISCORD_GUILD_ID;
     const singleGuildId = readyClient.guilds.cache.size === 1 ? readyClient.guilds.cache.first()?.id : undefined;
