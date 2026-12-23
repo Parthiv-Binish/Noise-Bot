@@ -67,6 +67,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         communityMorningTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(automod.communityMorningTime ?? "")) ? String(automod.communityMorningTime) : "08:00",
         communityEveningTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(automod.communityEveningTime ?? "")) ? String(automod.communityEveningTime) : "19:00"
       };
+      const currentConfigRows = await db`SELECT "automod" FROM "GuildSettings" WHERE "guildId" = ${access.guildId} LIMIT 1`;
+      const currentAutomod = (currentConfigRows[0]?.automod ?? {}) as Record<string, unknown>;
+      for (const key of ["workerHeartbeatAt", "setupComplete", "setupMessageIds", "communityLastSent", "birthdayLastSent"]) {
+        if (key in currentAutomod) (safeAutomod as Record<string, unknown>)[key] = currentAutomod[key];
+      }
       const lobby = body.tempVoiceLobbyId ? String(body.tempVoiceLobbyId) : null;
       const category = body.tempVoiceCategoryId ? String(body.tempVoiceCategoryId) : null;
       const requestedSelfRoles = Array.isArray(body.selfRoleIds) ? body.selfRoleIds.map((v: unknown) => String(v)) : [];
