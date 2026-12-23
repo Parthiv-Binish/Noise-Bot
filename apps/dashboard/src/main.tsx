@@ -214,7 +214,14 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
   }
   useEffect(()=>{ void load().catch(e=>setMessage(e.message)); },[]);
   async function saveSettings() {
-    if(automod.communityDailyEnabled && (!automod.communityChannelId || automod.communityMorningTime===automod.communityEveningTime)) { setMessage("Choose a community channel and two different greeting times."); return; }
+    const next = { ...automod };
+    if (next.communityDailyEnabled) {
+      if (!next.communityChannelId) next.communityChannelId = channels.find(channel => channel.name === "community" && channel.type === 0)?.id ?? channels.find(channel => channel.type === 0)?.id ?? "";
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(next.communityMorningTime)) next.communityMorningTime = "08:00";
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(next.communityEveningTime) || next.communityMorningTime === next.communityEveningTime) next.communityEveningTime = next.communityMorningTime === "08:00" ? "19:00" : "08:00";
+      if (!next.communityChannelId) { setMessage("No text channel is available. Wait for Noise Bot to create #community, then save again."); return; }
+      setAutomod(next);
+    }
     setBusy(true); setMessage("");
     try { await api("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-settings",automod:{...automod,bannedWords:words.split("\n").map(x=>x.trim()).filter(Boolean)},tempVoiceLobbyId:lobby||null,tempVoiceCategoryId:category||null,selfRoleIds})}); setMessage("Settings saved. The bot will apply them on the next event."); }
     catch(e){setMessage(e instanceof Error?e.message:"Could not save settings.");} finally{setBusy(false);}
