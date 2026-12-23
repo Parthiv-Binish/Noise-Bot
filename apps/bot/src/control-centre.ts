@@ -11,7 +11,7 @@ const field = (id:string,label:string,placeholder:string,style:TextInputStyle=Te
 const modal = (id:string,title:string,rows:ActionRowBuilder<TextInputBuilder>[]) => new ModalBuilder().setCustomId("noise:submit:"+id).setTitle(title).addComponents(...rows);
 const v = (i:ModalSubmitInteraction,id:string) => i.fields.getTextInputValue(id).trim();
 function normalizeChannelName(value:string) {
- return value.normalize("NFKC").toLocaleLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]/g,"");
+ return value.normalize("NFKC").toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"");
 }
 function editDistance(a:string,b:string) {
  const row=Array.from({length:b.length+1},(_,i)=>i);
