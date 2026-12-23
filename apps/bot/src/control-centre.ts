@@ -52,7 +52,7 @@ const actions:Record<string,Array<{label:string;value:string;description:string}
  community:[{label:"Create poll",value:"poll",description:"Ask the community"},{label:"Start giveaway",value:"giveaway",description:"Create a timed giveaway"}],
  moderation:[{label:"Warn member",value:"warn",description:"Record a warning"},{label:"Timeout member",value:"timeout",description:"Temporarily restrict chat"},{label:"Kick member",value:"kick",description:"Remove member from server"},{label:"Ban member",value:"ban",description:"Ban member from server"},{label:"Remove timeout",value:"untimeout",description:"Remove active timeout"}],
  voice:[{label:"Disconnect member",value:"disconnect-user",description:"Disconnect one member"},{label:"Clear voice channel",value:"disconnect-channel",description:"Disconnect everyone in a voice channel"}],
- server:[{label:"Create text channel",value:"create-channel",description:"Create a text channel"},{label:"Create voice channel",value:"create-voice",description:"Create a voice channel"},{label:"Create role",value:"create-role",description:"Create a role"},{label:"Delete channel",value:"delete-channel",description:"Delete after confirmation"},{label:"Delete role",value:"delete-role",description:"Delete after confirmation"}],
+ server:[{label:"Create text channel",value:"create-channel",description:"Create a text channel"},{label:"Create voice channel",value:"create-voice",description:"Create a voice channel"},{label:"Create role",value:"create-role",description:"Create a role"},{label:"Edit channel",value:"edit-channel",description:"Rename or update channel topic"},{label:"Edit role",value:"edit-role",description:"Rename a role"},{label:"Delete channel",value:"delete-channel",description:"Delete after confirmation"},{label:"Delete role",value:"delete-role",description:"Delete after confirmation"}],
  automod:[{label:"Enable AutoMod",value:"automod-on",description:"Enable automatic moderation"},{label:"Disable AutoMod",value:"automod-off",description:"Disable automatic moderation"},{label:"Add blocked word",value:"word-add",description:"Add custom blocked term"},{label:"Remove blocked word",value:"word-remove",description:"Remove custom blocked term"}]
 };
 const forms:Record<string,ModalBuilder>={
@@ -72,6 +72,10 @@ const forms:Record<string,ModalBuilder>={
  "create-channel":modal("create-channel","Create text channel",[field("name","Channel name","new-channel"),field("topic","Topic (optional)","Channel purpose",TextInputStyle.Short,false,300)]),
  "create-voice":modal("create-voice","Create voice channel",[field("name","Channel name","Gaming Room")]),
  "create-role":modal("create-role","Create role",[field("name","Role name","Community Member")]),
+ "edit-channel":modal("edit-channel","Edit channel",[field("channel","Channel ID","Discord channel ID"),field("name","New name","Leave blank to keep current name",TextInputStyle.Short,false,90),field("topic","New topic","Leave blank to keep current topic",TextInputStyle.Short,false,300)]),
+ "edit-role":modal("edit-role","Edit role",[field("role","Role ID","Discord role ID"),field("name","New role name","Leave blank to keep current name",TextInputStyle.Short,false,100)]),
+ "automod-on":modal("automod-on","Enable AutoMod",[field("confirm","Type ENABLE to confirm","ENABLE")]),
+ "automod-off":modal("automod-off","Disable AutoMod",[field("confirm","Type DISABLE to confirm","DISABLE")]),
  "delete-channel":modal("delete-channel","Delete channel · confirmation",[field("channel","Channel ID","Discord channel ID"),field("confirm","Type DELETE to confirm","DELETE",TextInputStyle.Short,true,6)]),
  "delete-role":modal("delete-role","Delete role · confirmation",[field("role","Role ID","Discord role ID"),field("confirm","Type DELETE to confirm","DELETE",TextInputStyle.Short,true,6)]),
  "word-add":modal("word-add","Add blocked word",[field("word","Word or phrase","Custom blocked term")]),
@@ -87,7 +91,7 @@ export async function handleControlCentre(i:Interaction,db:PrismaClient):Promise
  }
  if(i.isStringSelectMenu()&&i.customId==="noise:action"){
   const action=i.values[0]; if(!forms[action]){await reply(i,"That option is not available.");return true;}
-  if(["warn","timeout","kick","ban","untimeout","disconnect-user","disconnect-channel","create-channel","create-voice","create-role","delete-channel","delete-role","word-add","word-remove","automod-on","automod-off"].includes(action)&&!isStaff(i)){await reply(i,"You do not have permission for this action.");return true;}
+  if(["warn","timeout","kick","ban","untimeout","disconnect-user","disconnect-channel","create-channel","create-voice","create-role","edit-channel","edit-role","delete-channel","delete-role","word-add","word-remove","automod-on","automod-off"].includes(action)&&!isStaff(i)){await reply(i,"You do not have permission for this action.");return true;}
   await i.showModal(forms[action]);return true;
  }
  if(i.isModalSubmit()&&i.customId.startsWith("noise:submit:")){
@@ -158,6 +162,18 @@ export async function handleControlCentre(i:Interaction,db:PrismaClient):Promise
     if(!member.permissions.has(PermissionFlagsBits.ManageRoles)){await reply(i,"Manage Roles permission required.");return true;}
     const name=v(i,"name");const role=await g.roles.create({name,reason:"Created via Noise Bot control centre"});await audit(db,g.id,uid,"ROLE_CREATED",{roleId:role.id,name});await reply(i,"Created role **"+role.name+"**.");return true;
    }
+   if(action==="edit-channel"){
+    if(!member.permissions.has(PermissionFlagsBits.ManageChannels)){await reply(i,"Manage Channels permission required.");return true;}
+    const ch=await g.channels.fetch(v(i,"channel")).catch(()=>null);if(!ch){await reply(i,"Channel not found.");return true;}
+    const name=v(i,"name"),topic=v(i,"topic");const changes:Record<string,string>={};if(name)changes.name=name.toLowerCase().replace(/[^a-z0-9-]/g,"-").replace(/-+/g,"-").replace(/^-|-$/g,"").slice(0,90);if(topic&&ch.type===ChannelType.GuildText)changes.topic=topic.slice(0,1024);
+    if(!Object.keys(changes).length){await reply(i,"Enter a new name or topic.");return true;}
+    await ch.edit(changes);await audit(db,g.id,uid,"CHANNEL_UPDATED",{channelId:ch.id,changes});await reply(i,"Channel updated.");return true;
+   }
+   if(action==="edit-role"){
+    if(!member.permissions.has(PermissionFlagsBits.ManageRoles)){await reply(i,"Manage Roles permission required.");return true;}
+    const role=await g.roles.fetch(v(i,"role")).catch(()=>null),name=v(i,"name");if(!role||role.managed||!role.editable||role.id===g.id){await reply(i,"Role not found or not manageable.");return true;}if(!name){await reply(i,"Enter a new role name.");return true;}
+    await role.setName(name.slice(0,100),"Updated via Noise Bot control centre");await audit(db,g.id,uid,"ROLE_UPDATED",{roleId:role.id,name});await reply(i,"Role updated.");return true;
+   }
    if(action==="delete-channel"){
     if(!member.permissions.has(PermissionFlagsBits.ManageChannels)){await reply(i,"Manage Channels permission required.");return true;}if(v(i,"confirm")!=="DELETE"){await reply(i,"Confirmation failed; nothing deleted.");return true;}
     const ch=await g.channels.fetch(v(i,"channel")).catch(()=>null);if(!ch){await reply(i,"Channel not found.");return true;}await audit(db,g.id,uid,"CHANNEL_DELETE_REQUESTED",{channelId:ch.id,name:ch.name});await ch.delete("Confirmed in Noise Bot control centre");await reply(i,"Channel deleted.");return true;
@@ -167,6 +183,7 @@ export async function handleControlCentre(i:Interaction,db:PrismaClient):Promise
     const role=await g.roles.fetch(v(i,"role")).catch(()=>null);if(!role||role.managed||!role.editable||role.id===g.id){await reply(i,"Role not found or not manageable.");return true;}await audit(db,g.id,uid,"ROLE_DELETE_REQUESTED",{roleId:role.id,name:role.name});await role.delete("Confirmed in Noise Bot control centre");await reply(i,"Role deleted.");return true;
    }
    if(action==="automod-on"||action==="automod-off"){
+    if(v(i,"confirm")!==(action==="automod-on"?"ENABLE":"DISABLE")){await reply(i,"Confirmation failed; settings unchanged.");return true;}
     if(!member.permissions.has(PermissionFlagsBits.ManageGuild)){await reply(i,"Manage Server permission required.");return true;}
     const s=await db.guildSettings.findUnique({where:{guildId:g.id}}),cfg=(s?.automod??{}) as Record<string,unknown>,enabled=action==="automod-on",next={...cfg,enabled};
     await db.guildSettings.upsert({where:{guildId:g.id},create:{guildId:g.id,automod:next as Prisma.InputJsonObject},update:{automod:next as Prisma.InputJsonObject}});await audit(db,g.id,uid,"AUTOMOD_SETTINGS_UPDATED",{enabled});await reply(i,"AutoMod "+(enabled?"enabled":"disabled")+".");return true;
