@@ -37,5 +37,7 @@ if (!migrationTable[0]?.table_name) {
 
 console.log("Applying pending Prisma migrations.");
 runPrisma(["migrate", "deploy", "--schema", schema]);
-console.log("Database migrations are ready. Starting Noise Bot.");
+console.log("Database migrations are ready. Registering Discord slash commands.");
+await import("../apps/bot/dist/deploy-commands.js");
+console.log("Slash commands registered. Starting Noise Bot.");
 await import("../apps/bot/dist/index.js");
