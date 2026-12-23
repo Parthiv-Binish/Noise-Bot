@@ -37,7 +37,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === "GET") {
       const [settings, schedules] = await Promise.all([
         db`SELECT "automod", "tempVoiceLobbyId", "tempVoiceCategoryId", "selfRoleIds" FROM "GuildSettings" WHERE "guildId" = ${access.guildId} LIMIT 1`,
-        db`SELECT id, "channelId", content, "sendAt", "repeatEveryMinutes", "createdAt" FROM "ScheduledMessage" WHERE "guildId" = ${access.guildId} AND "sentAt" IS NULL ORDER BY "sendAt" ASC LIMIT 50`
+        db`SELECT id, "channelId", content, "sendAt", "repeatEveryMinutes", "createdAt", "attemptCount", "lastError" FROM "ScheduledMessage" WHERE "guildId" = ${access.guildId} AND "sentAt" IS NULL ORDER BY "sendAt" ASC LIMIT 50`
       ]);
       return res.status(200).json({ settings: settings[0] ?? { automod: { enabled: false, bannedWords: [], blockLinks: false, antiSpam: false, maxMessages: 5, windowSeconds: 5 }, tempVoiceLobbyId: null, tempVoiceCategoryId: null, selfRoleIds: [] }, schedules });
     }
