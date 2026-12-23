@@ -94,7 +94,7 @@ const forms:Record<string,ModalBuilder>={
  "create-category":modal("create-category","Create category",[field("name","Category name","COMMUNITY")]),
  "create-role":modal("create-role","Create role",[field("name","Role name","Community Member")]),
  "edit-channel":modal("edit-channel","Edit channel",[field("channel","Channel ID","Discord channel ID"),field("name","New name","Leave blank to keep current name",TextInputStyle.Short,false,90),field("topic","New topic","Leave blank to keep current topic",TextInputStyle.Short,false,300)]),
- "edit-role":modal("edit-role","Edit role",[field("role","Role ID","Discord role ID"),field("name","New role name","Leave blank to keep current name",TextInputStyle.Short,false,100)]),
+ "edit-role":modal("edit-role","Edit role",[field("role","Role ID","Discord role ID"),field("name","New role name","Leave blank to keep current name",TextInputStyle.Short,false,100),field("color","Hex color (optional)","#2878D0",TextInputStyle.Short,false,7),field("hoist","Show separately (YES/NO)","Leave blank to keep current",TextInputStyle.Short,false,3),field("mentionable","Allow mentions (YES/NO)","Leave blank to keep current",TextInputStyle.Short,false,3)]),
  "automod-on":modal("automod-on","Enable AutoMod",[field("confirm","Type ENABLE to confirm","ENABLE")]),
  "automod-off":modal("automod-off","Disable AutoMod",[field("confirm","Type DISABLE to confirm","DISABLE")]),
  "delete-channel":modal("delete-channel","Delete channel · confirmation",[field("channel","Channel ID","Discord channel ID"),field("confirm","Type DELETE to confirm","DELETE",TextInputStyle.Short,true,6)]),
@@ -237,7 +237,7 @@ export async function handleControlCentre(i:Interaction,db:PrismaClient):Promise
    if(action==="edit-role"){
     if(!member.permissions.has(PermissionFlagsBits.ManageRoles)){await reply(i,"Manage Roles permission required.");return true;}
     const role=await g.roles.fetch(v(i,"role")).catch(()=>null),name=v(i,"name");if(!role||role.managed||!role.editable||role.id===g.id){await reply(i,"Role not found or not manageable.");return true;}if(!name){await reply(i,"Enter a new role name.");return true;}
-    await role.setName(name.slice(0,100),"Updated via Noise Bot control centre");await audit(db,g.id,uid,"ROLE_UPDATED",{roleId:role.id,name});await reply(i,"Role updated.");return true;
+    const color=v(i,"color"),hoist=v(i,"hoist").toUpperCase(),mentionable=v(i,"mentionable").toUpperCase();if(color&&!/^#[0-9a-fA-F]{6}$/.test(color)){await reply(i,"Use a six-digit hex color such as #2878D0.");return true;}if((hoist&&!["YES","NO"].includes(hoist))||(mentionable&&!["YES","NO"].includes(mentionable))){await reply(i,"Use YES or NO for role switches, or leave them blank.");return true;}const changes={...(name?{name:name.slice(0,100)}:{}),...(color?{color}:{}),...(hoist?{hoist:hoist==="YES"}:{}),...(mentionable?{mentionable:mentionable==="YES"}:{})};if(!Object.keys(changes).length){await reply(i,"Enter at least one role change.");return true;}await role.edit(changes,"Updated via Noise Bot control centre");await audit(db,g.id,uid,"ROLE_UPDATED",{roleId:role.id,changes});await reply(i,"Role updated.");return true;
    }
    if(action==="delete-channel"){
     if(!member.permissions.has(PermissionFlagsBits.ManageChannels)){await reply(i,"Manage Channels permission required.");return true;}if(v(i,"confirm")!=="DELETE"){await reply(i,"Confirmation failed; nothing deleted.");return true;}
