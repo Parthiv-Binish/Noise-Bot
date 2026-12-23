@@ -31,7 +31,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const body = typeof req.body === "object" && req.body ? req.body as Record<string, unknown> : {};
     const word = typeof body.word === "string" ? body.word.trim().normalize("NFKC").toLocaleLowerCase() : "";
-    if (!word || word.length > 80 || !/^[\\p{L}\\p{N} ]+$/u.test(word)) {
+    if (!word || word.length > 80 || !/^[\p{L}\p{N} ]+$/u.test(word)) {
       return res.status(400).json({ error: "Enter a word or phrase using letters, numbers and spaces (max 80 characters)." });
     }
 
