@@ -21,10 +21,10 @@ export function AnalyticsPanel() {
       <h2>Daily activity</h2>
       <div className="analytics-bars">{data.daily.map(row=><div className="analytics-bar" key={row.day}><div className="analytics-track"><span style={{height:(row.count/maxDaily*100)+"%"}}/></div><strong>{row.count}</strong><small>{new Date(row.day+"T00:00:00").toLocaleDateString(undefined,{weekday:"short"})}</small></div>)}{!data.daily.length&&<p className="muted-text">No activity recorded yet.</p>}</div>
       <div className="divider"/>
-      <div className="action-grid"><div><h2>Moderation breakdown</h2><div className="analytics-list">{data.cases.map(row=><div key={row.type}><span>{row.type.replaceAll("_"," ")}</span><strong>{row.count}</strong></div>)}{!data.cases.length&&<p className="muted-text">No moderation cases in this period.</p>}</div></div><div><h2>Event breakdown</h2><div className="analytics-list">{data.events.slice(0,12).map(row=><div key={row.action}><span>{row.action.replaceAll("_"," ")}</span><strong>{row.count}</strong></div>)}{!data.events.length&&<p className="muted-text">No audit events in this period.</p>}</div></div></div>
+      <div className="action-grid"><div><h2>Moderation breakdown</h2><div className="analytics-list">{data.cases.map(row=><div key={row.type}><span>{row.type.replace(/_/g," ")}</span><strong>{row.count}</strong></div>)}{!data.cases.length&&<p className="muted-text">No moderation cases in this period.</p>}</div></div><div><h2>Event breakdown</h2><div className="analytics-list">{data.events.slice(0,12).map(row=><div key={row.action}><span>{row.action.replace(/_/g," ")}</span><strong>{row.count}</strong></div>)}{!data.events.length&&<p className="muted-text">No audit events in this period.</p>}</div></div></div>
       <div className="divider"/>
       <h2>Community activity · 30 days</h2>
-      <div className="analytics-list">{data.community.map(row=><div key={row.kind+row.status}><span>{row.kind.replaceAll("_"," ")} · {row.status.toLowerCase()}</span><strong>{row.count}</strong></div>)}{!data.community.length&&<p className="muted-text">No community items recorded yet.</p>}</div>
+      <div className="analytics-list">{data.community.map(row=><div key={row.kind+row.status}><span>{row.kind.replace(/_/g," ")} · {row.status.toLowerCase()}</span><strong>{row.count}</strong></div>)}{!data.community.length&&<p className="muted-text">No community items recorded yet.</p>}</div>
     </>}
   </section>;
 }
