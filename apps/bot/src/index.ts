@@ -18,7 +18,7 @@ import {
 } from "discord.js";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { commandDefinitions } from "./commands.js";
-import { BUILTIN_BADWORD_COUNT, findBlockedTerm } from "./badwords.js";
+import { BUILTIN_BADWORD_COUNT, findBlockedTerm, getBuiltinBlockedWords } from "./badwords.js";
 
 const prisma = new PrismaClient();
 const token = process.env.DISCORD_TOKEN;
@@ -921,8 +921,22 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const word = (interaction.options.getString("word") ?? "").trim().normalize("NFKC").toLocaleLowerCase().replace(/\s+/g, " ");
       const custom = await prisma.badWord.findMany({ where: { guildId: guild.id }, orderBy: { word: "asc" } });
       if (sub === "list") {
-        const listing = custom.map((entry, i) => String(i + 1) + ". `" + entry.word + "` · " + entry.language).join("\n") || "No custom words configured.";
-        await interaction.reply({ content: ("Built-in multilingual filter: " + BUILTIN_BADWORD_COUNT + " terms\nCustom server terms (" + custom.length + "):\n" + listing).slice(0, 1900), ephemeral: true }); return;
+        const sections = [
+          "**Built-in multilingual terms (" + BUILTIN_BADWORD_COUNT + ")**\\n" + getBuiltinBlockedWords().join(", "),
+          "**Custom server terms (" + custom.length + ")**\\n" + (custom.map(entry => entry.word + " [" + entry.language + "]").join(", ") || "None")
+        ];
+        const pages: string[] = [];
+        for (const section of sections) {
+          let page = "";
+          for (const token of section.split(/(?<=, )/)) {
+            if ((page + token).length > 1700) { if (page) pages.push(page); page = token; }
+            else page += token;
+          }
+          if (page) pages.push(page);
+        }
+        await interaction.reply({ content: pages[0] ?? "No blocked terms configured.", ephemeral: true });
+        for (const page of pages.slice(1)) await interaction.followUp({ content: page, ephemeral: true });
+        return;
       }
       if (sub === "search") {
         const builtIn = findBlockedTerm(word) !== null;
