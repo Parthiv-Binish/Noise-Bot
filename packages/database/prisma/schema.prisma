@@ -52,6 +52,9 @@ model ScheduledMessage {
   sendAt    DateTime
   repeatEveryMinutes Int?
   sentAt    DateTime?
+  claimedAt DateTime?
+  attemptCount Int @default(0)
+  lastError String?
   createdBy String
   createdAt DateTime @default(now())
 
