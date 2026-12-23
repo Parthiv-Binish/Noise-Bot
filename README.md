@@ -27,10 +27,10 @@ Noise Bot is a Discord community management system with a persistent Discord Gat
 
 ### Dashboard
 - Discord OAuth2 with signed HttpOnly sessions and per-request server permission checks.
-- Overview with live Discord data and a worker heartbeat.
+- Overview with live Discord data and a worker heartbeat, plus 7-day activity analytics.
 - Moderation cases, audit history, member search, role/channel tools and bounded message cleanup.
 - AutoMod settings and multilingual custom-word dictionary.
-- Temporary voice access, voice operations, scheduled posts and community management.
+- Temporary voice access, voice operations, scheduled posts, configuration snapshots/restore and community management.
 
 ## Automatic server setup
 
@@ -49,7 +49,7 @@ When the bot first connects to a server, it reconciles these utility channels if
 - `#server-logs`
 - `#bot-status`
 
-The staff category is private to the bot and roles with Administrator, Manage Server or Moderate Members permissions. The bot posts a one-time utility message in each public utility channel and stores message IDs to avoid reposting on restart. Existing channels are reused rather than duplicated. Daily greetings are enabled by default for a newly initialized server, using `#community`, 08:00 and 19:00 India time; existing settings are preserved. A safe baseline profanity and spam filter is enabled on first setup; existing explicit moderation settings are preserved.
+The staff category is private to the bot and roles with Administrator, Manage Server, Manage Channels, Manage Messages, Moderate Members, Ban Members or Kick Members permissions. The bot posts a one-time utility message in each public utility channel and stores message IDs to avoid reposting on restart. Existing channels are reused rather than duplicated. Daily greetings are enabled by default for a newly initialized server, using `#community`, 08:00 and 19:00 India time; existing settings are preserved. A safe baseline profanity and spam filter is enabled on first setup; existing explicit moderation settings are preserved.
 
 ## Architecture
 
