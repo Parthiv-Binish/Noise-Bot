@@ -28,7 +28,7 @@ export async function ensureVcAccessPanel(guild: Guild) {
   }
   const recent = await channel.messages.fetch({ limit: 50 }).catch(() => null);
   if (recent?.some(message => message.author.id === guild.client.user?.id &&
-    message.components.some(row => row.components.some(component => component.type === ComponentType.Button && component.customId === VC_ACCESS_BUTTON_ID)))) return;
+    message.components.some(row => row.type === ComponentType.ActionRow && row.components.some(component => component.type === ComponentType.Button && component.customId === VC_ACCESS_BUTTON_ID)))) return;
 
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setCustomId(VC_ACCESS_BUTTON_ID).setLabel("Get VC Access").setStyle(ButtonStyle.Success)
