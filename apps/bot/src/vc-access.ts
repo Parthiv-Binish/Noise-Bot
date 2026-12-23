@@ -9,7 +9,7 @@ async function sendVoiceLog(guild: Guild, action: string, actorId: string, membe
   const channels = await guild.channels.fetch().catch(() => null);
   const destination = channels ? [...channels.values()].find(channel => channel && channel.name === "server-logs" && channel.isTextBased() && "send" in channel) : null;
   if (destination && destination.isTextBased() && "send" in destination) {
-    await destination.send({ content: "**Noise Bot · " + action.replaceAll("_", " ") + "**\\nActor: <@" + actorId + ">\\nMember: <@" + memberId + ">\\nVoice channel: <#" + channelId + ">", allowedMentions: { parse: [] } }).catch(error => console.error("Voice action log failed", error));
+    await destination.send({ content: "**Noise Bot · " + action.replaceAll("_", " ") + "**\nActor: <@" + actorId + ">\nMember: <@" + memberId + ">\nVoice channel: <#" + channelId + ">", allowedMentions: { parse: [] } }).catch(error => console.error("Voice action log failed", error));
   }
 }
 let busy = false;
