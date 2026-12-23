@@ -248,6 +248,17 @@ client.on(Events.GuildMemberAdd, async (member) => {
   }
 });
 
+client.on(Events.GuildMemberUpdate, (oldMember, newMember) => {
+  const added = newMember.roles.cache.filter(role => !oldMember.roles.cache.has(role.id)).map(role => role.name);
+  const removed = oldMember.roles.cache.filter(role => !newMember.roles.cache.has(role.id)).map(role => role.name);
+  if (added.length || removed.length) {
+    void sendBotActionLog(newMember.guild, "MEMBER_ROLES_UPDATED", "system", newMember.user.tag + " · Added: " + (added.join(", ") || "none") + " · Removed: " + (removed.join(", ") || "none"), newMember.id).catch(() => undefined);
+  }
+  if (oldMember.communicationDisabledUntilTimestamp !== newMember.communicationDisabledUntilTimestamp) {
+    const until = newMember.communicationDisabledUntilTimestamp;
+    void sendBotActionLog(newMember.guild, until ? "MEMBER_TIMEOUT_SET" : "MEMBER_TIMEOUT_REMOVED", "system", newMember.user.tag + (until ? " timed out until " + until.toISOString() : " timeout removed") + ".", newMember.id).catch(() => undefined);
+  }
+});
 client.on(Events.GuildMemberRemove, async (member) => {
   await sendBotActionLog(member.guild, "MEMBER_LEFT", "system", "Member left: " + member.user.tag + " (" + member.id + ").", member.id).catch((error) => console.error("Member leave log failed", error));
 });
