@@ -11,7 +11,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!access) return;
     const sql = neon(process.env.DATABASE_URL!);
     if (req.method === "GET") {
-      const rows = await sql`SELECT id, action, metadata, "createdAt" FROM "AuditEvent" WHERE "guildId" = ${access.guildId} AND action IN ('DASH_CONTROL','DASH_CONFIG','DASH_RESULT') ORDER BY "createdAt" DESC LIMIT 50`;
+      const rows = await sql`SELECT id, action, metadata, "createdAt" FROM "AuditEvent" WHERE "guildId" = ${access.guildId} AND action IN ('DASH_CONTROL','DASH_CONFIG','DASH_RESULT','DASH_GRANT') ORDER BY "createdAt" DESC LIMIT 50`;
       return res.status(200).json({events:rows});
     }
     const b = req.body ?? {};
