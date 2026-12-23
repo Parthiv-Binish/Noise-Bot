@@ -341,31 +341,39 @@ async function dispatchDailyCommunityMessages() {
 }
 
 async function dispatchScheduledMessages() {
+  const now = new Date();
+  const staleBefore = new Date(Date.now() - 120_000);
   const due = await prisma.scheduledMessage.findMany({
-    where: { sentAt: null, sendAt: { lte: new Date() } },
+    where: { sentAt: null, sendAt: { lte: now }, OR: [{ claimedAt: null }, { claimedAt: { lt: staleBefore } }] },
     orderBy: { sendAt: "asc" }, take: 10
   });
   for (const job of due) {
+    const claim = await prisma.scheduledMessage.updateMany({
+      where: { id: job.id, sentAt: null, OR: [{ claimedAt: null }, { claimedAt: { lt: staleBefore } }] },
+      data: { claimedAt: new Date(), attemptCount: { increment: 1 }, lastError: null }
+    });
+    if (!claim.count) continue;
     try {
       const channel = await client.channels.fetch(job.channelId);
-      if (!channel || !channel.isTextBased() || !("send" in channel)) throw new Error("Scheduled destination is unavailable.");
+      if (!channel || !channel.isTextBased() || !("send" in channel)) throw new Error("Scheduled destination is unavailable or is not a text channel.");
       const sentMessage = await channel.send({ content: job.content, allowedMentions: { parse: [] } });
-      const jobGuild = "guildId" in job ? await client.guilds.fetch(job.guildId).catch(() => null) : null;
+      const jobGuild = await client.guilds.fetch(job.guildId).catch(() => null);
       if (jobGuild) await sendBotActionLog(jobGuild, "SCHEDULED_POST_SENT", client.user?.id ?? "0", "Scheduled post sent to <#" + job.channelId + "> · Message ID " + sentMessage.id + ".").catch((error) => console.error("Scheduled post log failed", error));
-      if ("type" in channel && channel.type === ChannelType.GuildAnnouncement) {
-        await sentMessage.crosspost().catch((error) => console.error("Announcement crosspost failed", job.id, error));
-      }
+      if (channel.type === ChannelType.GuildAnnouncement) await sentMessage.crosspost().catch((error) => console.error("Announcement crosspost failed", job.id, error));
       if (job.repeatEveryMinutes) {
-        await prisma.scheduledMessage.update({ where: { id: job.id }, data: { sendAt: new Date(Date.now() + job.repeatEveryMinutes * 60_000) } });
+        await prisma.scheduledMessage.update({ where: { id: job.id }, data: { sendAt: new Date(Date.now() + job.repeatEveryMinutes * 60_000), claimedAt: null, attemptCount: 0, lastError: null } });
       } else {
-        await prisma.scheduledMessage.update({ where: { id: job.id }, data: { sentAt: new Date() } });
+        await prisma.scheduledMessage.update({ where: { id: job.id }, data: { sentAt: new Date(), claimedAt: null, lastError: null } });
       }
     } catch (error) {
-      console.error("Scheduled message delivery failed", job.id, error);
+      const attempt = job.attemptCount + 1;
+      const delay = Math.min(6 * 60 * 60_000, 30_000 * (2 ** Math.min(attempt, 10)));
+      const reason = error instanceof Error ? error.message : "Scheduled delivery failed.";
+      await prisma.scheduledMessage.update({ where: { id: job.id }, data: { sendAt: new Date(Date.now() + delay), claimedAt: null, lastError: reason.slice(0, 1000) } }).catch(updateError => console.error("Could not reschedule failed message", job.id, updateError));
+      console.error("Scheduled message delivery failed; retry scheduled", job.id, reason);
     }
   }
 }
-
 async function dispatchGiveaways() {
   const open = await prisma.communityItem.findMany({ where: { kind: "GIVEAWAY", status: "OPEN" }, take: 50 });
   for (const giveaway of open) {
