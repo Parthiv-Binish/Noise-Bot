@@ -5,6 +5,7 @@ import { Activity, ShieldCheck, Users, MessageSquare, Settings, ArrowUpRight, Te
 import "./style.css";
 import { BotControls } from "./BotControls";
 import { BadWordsPanel } from "./BadWordsPanel";
+import { AnalyticsPanel } from "./AnalyticsPanel";
 
 type User = { id: string; username: string; avatar: string | null };
 type Guild = { id: string; name: string; icon?: string | null; memberCount: number | null; presenceCount: number | null; channelCount: number; roleCount: number; verificationLevel: number; workerOnline?: boolean; workerLastSeen?: string | null };
