@@ -1,8 +1,11 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, ModalBuilder, PermissionFlagsBits, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild, type Interaction, type ModalSubmitInteraction, type StringSelectMenuInteraction, type TextChannel } from "discord.js";
 import { Prisma, type PrismaClient } from "@prisma/client";
 
-const staff = [PermissionFlagsBits.Administrator,PermissionFlagsBits.ManageGuild,PermissionFlagsBits.ManageChannels,PermissionFlagsBits.ManageMessages,PermissionFlagsBits.ModerateMembers,PermissionFlagsBits.BanMembers,PermissionFlagsBits.KickMembers,PermissionFlagsBits.MoveMembers];
-const isStaff = (i: Interaction) => staff.some(p => i.memberPermissions?.has(p));
+const KING_ADMIN_ROLE_ID = "1000446645131034704";
+const STAFF_MOD_ROLE_IDS = new Set(["1158651399173841006","1006777907051507743","1162415323207704627","1000644337069195264","1004038152471707688"]);
+const hasRole = (i: Interaction, ids: Set<string>) => Boolean(i.member && "roles" in i.member && (Array.isArray(i.member.roles) ? i.member.roles.some(id => ids.has(id)) : [...(i.member.roles as { cache?: Map<string, unknown> }).cache?.keys?.() ?? []].some(id => ids.has(id))));
+const isKingAdmin = (i: Interaction) => hasRole(i, new Set([KING_ADMIN_ROLE_ID]));
+const isStaff = (i: Interaction) => isKingAdmin(i) || hasRole(i, STAFF_MOD_ROLE_IDS);
 const reply = async (i: ModalSubmitInteraction | StringSelectMenuInteraction, content: string) => { await i.reply({content,ephemeral:true}); setTimeout(()=>void i.deleteReply().catch(()=>undefined),30_000); };
 const field = (id:string,label:string,placeholder:string,style:TextInputStyle=TextInputStyle.Short,required=true,max=500) => new ActionRowBuilder<TextInputBuilder>().addComponents(new TextInputBuilder().setCustomId(id).setLabel(label).setPlaceholder(placeholder).setStyle(style).setRequired(required).setMaxLength(max));
 const modal = (id:string,title:string,rows:ActionRowBuilder<TextInputBuilder>[]) => new ModalBuilder().setCustomId("noise:submit:"+id).setTitle(title).addComponents(...rows);
@@ -84,20 +87,22 @@ const forms:Record<string,ModalBuilder>={
 export async function handleControlCentre(i:Interaction,db:PrismaClient):Promise<boolean>{
  if(!i.inGuild()||!i.guild)return false;
  if(i.isStringSelectMenu()&&i.customId==="noise:category"){
-  const cat=i.values[0]; if(["moderation","voice","server","automod"].includes(cat)&&!isStaff(i)){await reply(i,"That section is for staff. Member tools are available to everyone.");return true;}
+  const cat=i.values[0]; if(["moderation","voice"].includes(cat)&&!isStaff(i)){await reply(i,"That section is restricted to Staff & Mods and King Admin.");return true;} if(["server","automod"].includes(cat)&&!isKingAdmin(i)){await reply(i,"Only King Admin can access server management and AutoMod settings.");return true;}
   if(cat==="help"){await reply(i,"Choose a category, then choose an action. Forms are private. Staff actions require Discord permissions. Deletions require typing DELETE. Contact a moderator if you need help.");return true;}
   const list=actions[cat]??actions.member;
   await i.reply({content:"Choose an action:",components:[new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder().setCustomId("noise:action").setPlaceholder("Select an action").addOptions(list))],ephemeral:true});return true;
  }
  if(i.isStringSelectMenu()&&i.customId==="noise:action"){
   const action=i.values[0]; if(!forms[action]){await reply(i,"That option is not available.");return true;}
-  if(["warn","timeout","kick","ban","untimeout","disconnect-user","disconnect-channel","create-channel","create-voice","create-role","edit-channel","edit-role","delete-channel","delete-role","word-add","word-remove","automod-on","automod-off"].includes(action)&&!isStaff(i)){await reply(i,"You do not have permission for this action.");return true;}
+  if(["warn","timeout","kick","ban","untimeout","disconnect-user","disconnect-channel"].includes(action)&&!isStaff(i)){await reply(i,"This action is restricted to Staff & Mods and King Admin.");return true;} if(["create-channel","create-voice","create-role","edit-channel","edit-role","delete-channel","delete-role","word-add","word-remove","automod-on","automod-off"].includes(action)&&!isKingAdmin(i)){await reply(i,"Only King Admin can manage channels, roles and AutoMod.");return true;}
   await i.showModal(forms[action]);return true;
  }
  if(i.isModalSubmit()&&i.customId.startsWith("noise:submit:")){
   const action=i.customId.slice("noise:submit:".length),g=i.guild!,uid=i.user.id,member=await g.members.fetch(uid);
-  const staffActions=["warn","timeout","kick","ban","untimeout","disconnect-user","disconnect-channel","create-channel","create-voice","create-role","edit-channel","edit-role","delete-channel","delete-role","word-add","word-remove","automod-on","automod-off"];
-  if(staffActions.includes(action)&&!isStaff(i)){await reply(i,"You do not have permission for this action.");return true;}
+  const staffActions=["warn","timeout","kick","ban","untimeout","disconnect-user","disconnect-channel"];
+  const kingAdminActions=["create-channel","create-voice","create-role","edit-channel","edit-role","delete-channel","delete-role","word-add","word-remove","automod-on","automod-off"];
+  if(staffActions.includes(action)&&!isStaff(i)){await reply(i,"This action is restricted to Staff & Mods and King Admin.");return true;}
+  if(kingAdminActions.includes(action)&&!isKingAdmin(i)){await reply(i,"Only King Admin can manage channels, roles and AutoMod.");return true;}
   try{
    if(action==="ticket"){
     const subject=v(i,"subject"),details=v(i,"details"),roles=await g.roles.fetch(),support=process.env.TICKET_SUPPORT_ROLE_ID;
