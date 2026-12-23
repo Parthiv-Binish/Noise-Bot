@@ -76,6 +76,35 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ON CONFLICT ("guildId") DO UPDATE SET "automod" = EXCLUDED."automod", "tempVoiceLobbyId" = EXCLUDED."tempVoiceLobbyId", "tempVoiceCategoryId" = EXCLUDED."tempVoiceCategoryId", "selfRoleIds" = EXCLUDED."selfRoleIds", "updatedAt" = NOW()`;
       return res.status(200).json({ success: true });
     }
+    if (body.action === "snapshot-config") {
+      if (!can(access, 32n)) return fail(res, 403, "Manage Server permission is required.");
+      const rows = await db`SELECT "automod", "tempVoiceLobbyId", "tempVoiceCategoryId", "selfRoleIds" FROM "GuildSettings" WHERE "guildId" = ${access.guildId} LIMIT 1`;
+      const snapshot = rows[0] ?? { automod: {}, tempVoiceLobbyId: null, tempVoiceCategoryId: null, selfRoleIds: [] };
+      const inserted = await db`INSERT INTO "AuditEvent" ("id", "guildId", "actorId", action, metadata, "createdAt") VALUES (${crypto.randomUUID()}, ${access.guildId}, ${access.session.userId}, 'CONFIG_SNAPSHOT', ${JSON.stringify({ snapshot, label: String(body.label ?? "Manual backup").slice(0, 80) })}::jsonb, NOW()) RETURNING id, "createdAt"`;
+      return res.status(200).json({ success: true, snapshot: inserted[0] });
+    }
+    if (body.action === "restore-config") {
+      if (!can(access, 32n)) return fail(res, 403, "Manage Server permission is required.");
+      const snapshotId = String(body.snapshotId ?? "");
+      if (!snapshotId) return fail(res, 400, "Choose a configuration snapshot.");
+      const rows = await db`SELECT id, metadata FROM "AuditEvent" WHERE id = ${snapshotId} AND "guildId" = ${access.guildId} AND action = 'CONFIG_SNAPSHOT' LIMIT 1`;
+      if (!rows.length) return fail(res, 404, "Configuration snapshot was not found.");
+      const metadata = rows[0].metadata as any;
+      const snapshot = metadata?.snapshot;
+      if (!snapshot || typeof snapshot !== "object") return fail(res, 400, "Snapshot data is invalid.");
+      const currentRows = await db`SELECT "automod" FROM "GuildSettings" WHERE "guildId" = ${access.guildId} LIMIT 1`;
+      const currentAutomod = (currentRows[0]?.automod ?? {}) as Record<string, unknown>;
+      const restored = snapshot.automod && typeof snapshot.automod === "object" ? { ...(snapshot.automod as Record<string, unknown>) } : {};
+      for (const key of ["workerHeartbeatAt", "setupComplete", "setupMessageIds", "communityLastSent", "birthdayLastSent"]) if (key in currentAutomod) restored[key] = currentAutomod[key];
+      const validRoleIds = new Set(access.roles.filter((role: any) => role.id !== access.guildId && !role.managed).map((role: any) => role.id));
+      const selfRoleIds = Array.isArray(snapshot.selfRoleIds) ? [...new Set(snapshot.selfRoleIds.map(String))].filter((id: string) => ID.test(id) && validRoleIds.has(id)).slice(0, 50) : [];
+      if (restored.autoRoleId && !validRoleIds.has(String(restored.autoRoleId))) restored.autoRoleId = "";
+      const lobby = ID.test(String(snapshot.tempVoiceLobbyId ?? "")) ? String(snapshot.tempVoiceLobbyId) : null;
+      const category = ID.test(String(snapshot.tempVoiceCategoryId ?? "")) ? String(snapshot.tempVoiceCategoryId) : null;
+      await db`INSERT INTO "GuildSettings" ("guildId", "automod", "tempVoiceLobbyId", "tempVoiceCategoryId", "selfRoleIds", "updatedAt") VALUES (${access.guildId}, ${JSON.stringify(restored)}::jsonb, ${lobby}, ${category}, ${selfRoleIds}, NOW()) ON CONFLICT ("guildId") DO UPDATE SET "automod" = EXCLUDED."automod", "tempVoiceLobbyId" = EXCLUDED."tempVoiceLobbyId", "tempVoiceCategoryId" = EXCLUDED."tempVoiceCategoryId", "selfRoleIds" = EXCLUDED."selfRoleIds", "updatedAt" = NOW()`;
+      await db`INSERT INTO "AuditEvent" ("id", "guildId", "actorId", action, metadata, "createdAt") VALUES (${crypto.randomUUID()}, ${access.guildId}, ${access.session.userId}, 'CONFIG_RESTORED', ${JSON.stringify({ snapshotId })}::jsonb, NOW())`;
+      return res.status(200).json({ success: true, message: "Configuration restored. Runtime heartbeat and setup markers were preserved." });
+    }
     if (body.action === "grant-vc-access") {
       if (!can(access, 16n)) return fail(res, 403, "Manage Channels permission is required.");
       const channelId = String(body.channelId ?? "");
