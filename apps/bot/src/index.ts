@@ -15,6 +15,7 @@ import {
 import { Prisma, PrismaClient } from "@prisma/client";
 import { commandDefinitions } from "./commands.js";
 import { findProfanity, getBuiltinWords } from "./profanity.js";
+import { startDashboardControls } from "./dashboard-controls.js";
 
 const prisma = new PrismaClient();
 const token = process.env.DISCORD_TOKEN;
@@ -23,6 +24,7 @@ if (!token) throw new Error("DISCORD_TOKEN is required");
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMembers,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.GuildVoiceStates,
     GatewayIntentBits.MessageContent
@@ -607,4 +609,5 @@ healthServer.listen(Number(process.env.PORT ?? 3000), "0.0.0.0", () => {
   console.log(`Health endpoint listening on port ${process.env.PORT ?? 3000}`);
 });
 
+startDashboardControls(client, prisma);
 client.login(token);
