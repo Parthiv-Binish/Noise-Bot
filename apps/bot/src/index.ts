@@ -240,7 +240,7 @@ client.on(Events.GuildMemberAdd, async (member) => {
       config.welcomeRules.trim(),
       "",
       "If you have questions, please contact a moderator."
-    ].join("\\n");
+    ].join("\n");
     await member.send({ content: message, allowedMentions: { parse: [] } });
     await sendBotActionLog(member.guild, "WELCOME_DM_SENT", client.user?.id ?? "0", "Welcome rules DM delivered to " + member.user.tag + ".", member.id).catch((error) => console.error("Welcome DM log failed", error));
   } catch (error) {
@@ -401,7 +401,7 @@ client.on(Events.GuildCreate, async (guild) => {
 
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Noise Bot online as ${readyClient.user.tag} · Application ID ${readyClient.application.id}`);
-  await sendBotActionLog(readyClient.guilds.cache.first()!, "BOT_ONLINE", readyClient.user.id, "Noise Bot connected and background workers are starting.").catch(() => undefined);
+  for (const guild of readyClient.guilds.cache.values()) await sendBotActionLog(guild, "BOT_ONLINE", readyClient.user.id, "Noise Bot connected and background workers are starting.").catch(() => undefined);
   console.log(`Connected guilds: ${readyClient.guilds.cache.map((guild) => `${guild.name} (${guild.id})`).join(", ") || "none"}`);
   try {
     await prisma.$connect();
@@ -558,7 +558,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         try {
           const ticket = await prisma.communityItem.create({ data: { guildId: guild.id, kind: "TICKET", status: "OPEN", title: subject, content: details, creatorId: interaction.user.id, channelId: channel.id } });
           const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("ticket-close:" + ticket.id).setLabel("Close ticket").setStyle(ButtonStyle.Danger));
-          await channel.send({ content: "<@" + interaction.user.id + "> " + (supportRole ? "<@&" + supportRole.id + ">" : "Support team") + "\\n**" + subject + "**\\n" + details, components: [row], allowedMentions: { users: [interaction.user.id], roles: supportRole ? [supportRole.id] : [] } });
+          await channel.send({ content: "<@" + interaction.user.id + "> " + (supportRole ? "<@&" + supportRole.id + ">" : "Support team") + "\n**" + subject + "**\n" + details, components: [row], allowedMentions: { users: [interaction.user.id], roles: supportRole ? [supportRole.id] : [] } });
           await sendBotActionLog(guild, "TICKET_OPENED", interaction.user.id, "Ticket created: <#" + channel.id + "> · " + subject, interaction.user.id).catch(() => undefined);
           await interaction.editReply("Your private support ticket is ready: <#" + channel.id + ">.");
         } catch (error) { await channel.delete("Ticket setup failed").catch(() => undefined); throw error; }
@@ -597,8 +597,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
     if (interaction.commandName === "poll") {
       const question = interaction.options.getString("question", true).trim();
       const options = [interaction.options.getString("option_a", true).trim(), interaction.options.getString("option_b", true).trim(), interaction.options.getString("option_c")?.trim()].filter((v): v is string => Boolean(v));
-      const item = await prisma.communityItem.create({ data: { guildId: guild.id, kind: "POLL", status: "OPEN", title: question, content: options.join("\\n"), creatorId: interaction.user.id, channelId: interaction.channelId, metadata: { options } } });
-      const embed = new EmbedBuilder().setColor(0x5865F2).setTitle("📊 " + question).setDescription(options.map((option, index) => String.fromCharCode(65 + index) + ". " + option).join("\\n")).setFooter({ text: "Vote below · You can change your vote" }).setTimestamp();
+      const item = await prisma.communityItem.create({ data: { guildId: guild.id, kind: "POLL", status: "OPEN", title: question, content: options.join("\n"), creatorId: interaction.user.id, channelId: interaction.channelId, metadata: { options } } });
+      const embed = new EmbedBuilder().setColor(0x5865F2).setTitle("📊 " + question).setDescription(options.map((option, index) => String.fromCharCode(65 + index) + ". " + option).join("\n")).setFooter({ text: "Vote below · You can change your vote" }).setTimestamp();
       const row = new ActionRowBuilder<ButtonBuilder>().addComponents(options.map((option, index) => new ButtonBuilder().setCustomId("poll:" + item.id + ":" + String.fromCharCode(65 + index)).setLabel(option.slice(0, 80)).setStyle(ButtonStyle.Secondary)));
       await interaction.reply({ embeds: [embed], components: [row] });
       await sendBotActionLog(guild, "POLL_CREATED", interaction.user.id, "Poll created: " + question).catch(() => undefined);
@@ -623,7 +623,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const duration = interaction.options.getInteger("duration", true);
       const endsAt = new Date(Date.now() + duration * 60_000);
       const item = await prisma.communityItem.create({ data: { guildId: guild.id, kind: "GIVEAWAY", status: "OPEN", title: prize, content: prize, creatorId: actorId, channelId: interaction.channelId, metadata: { endsAt: endsAt.toISOString() } } });
-      const embed = new EmbedBuilder().setColor(0xF1C40F).setTitle("🎁 Giveaway").setDescription("**Prize:** " + prize + "\\n**Ends:** <t:" + Math.floor(endsAt.getTime()/1000) + ":R>\\nClick below to enter.").setTimestamp();
+      const embed = new EmbedBuilder().setColor(0xF1C40F).setTitle("🎁 Giveaway").setDescription("**Prize:** " + prize + "\n**Ends:** <t:" + Math.floor(endsAt.getTime()/1000) + ":R>\nClick below to enter.").setTimestamp();
       const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("giveaway-enter:" + item.id).setLabel("Enter giveaway").setStyle(ButtonStyle.Success));
       await interaction.reply({ embeds: [embed], components: [row] });
       await sendBotActionLog(guild, "GIVEAWAY_CREATED", actorId, "Giveaway created: " + prize + " · Ends " + endsAt.toISOString()).catch(() => undefined);
@@ -632,7 +632,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     if (interaction.commandName === "leaderboard") {
       const leaders = await prisma.xpProfile.findMany({ where: { guildId: guild.id }, orderBy: [{ xp: "desc" }, { updatedAt: "asc" }], take: 10 });
       const lines = await Promise.all(leaders.map(async (entry, index) => { const user = await client.users.fetch(entry.userId).catch(() => null); return (index + 1) + ". " + (user?.username ?? entry.userId) + " — Level " + entry.level + " · " + entry.xp + " XP"; }));
-      await interaction.reply({ content: "**🏆 Server XP Leaderboard**\\n" + (lines.join("\\n") || "No XP earned yet. Chat to start climbing!"), ephemeral: false });
+      await interaction.reply({ content: "**🏆 Server XP Leaderboard**\n" + (lines.join("\n") || "No XP earned yet. Chat to start climbing!"), ephemeral: false });
       return;
     }
     if (interaction.commandName === "vc-access") { await handleVcAccess(interaction, client); return; }
@@ -719,7 +719,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         return;
       }
       await interaction.reply({
-        content: `Temporary voice lobby: ${current?.tempVoiceLobbyId ? `<#${current.tempVoiceLobbyId}>` : "Disabled"}\\nCategory: ${current?.tempVoiceCategoryId ? `<#${current.tempVoiceCategoryId}>` : "None"}`,
+        content: `Temporary voice lobby: ${current?.tempVoiceLobbyId ? `<#${current.tempVoiceLobbyId}>` : "Disabled"}\nCategory: ${current?.tempVoiceCategoryId ? `<#${current.tempVoiceCategoryId}>` : "None"}`,
         ephemeral: true
       });
       return;
@@ -848,7 +848,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
       if (subcommand === "status") {
         await interaction.reply({
-          content: `Welcome DMs: **${config.welcomeEnabled === true ? "Enabled" : "Disabled"}**\\nRules configured: **${typeof config.welcomeRules === "string" && config.welcomeRules.trim() ? "Yes" : "No"}**`,
+          content: `Welcome DMs: **${config.welcomeEnabled === true ? "Enabled" : "Disabled"}**\nRules configured: **${typeof config.welcomeRules === "string" && config.welcomeRules.trim() ? "Yes" : "No"}**`,
           ephemeral: true
         });
         return;
@@ -910,18 +910,18 @@ client.on(Events.InteractionCreate, async (interaction) => {
         if (interaction.commandName === "badwords") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) { await interaction.reply({ content: "You need Manage Server permission to manage the profanity filter.", ephemeral: true }); return; }
       const sub = interaction.options.getSubcommand();
-      const word = (interaction.options.getString("word") ?? "").trim().normalize("NFKC").toLocaleLowerCase().replace(/\\s+/g, " ");
+      const word = (interaction.options.getString("word") ?? "").trim().normalize("NFKC").toLocaleLowerCase().replace(/\s+/g, " ");
       const custom = await prisma.badWord.findMany({ where: { guildId: guild.id }, orderBy: { word: "asc" } });
       if (sub === "list") {
-        const listing = custom.map((entry, i) => String(i + 1) + ". `" + entry.word + "` · " + entry.language).join("\\n") || "No custom words configured.";
-        await interaction.reply({ content: ("Built-in multilingual filter: " + BUILTIN_BADWORD_COUNT + " terms\\nCustom server terms (" + custom.length + "):\\n" + listing).slice(0, 1900), ephemeral: true }); return;
+        const listing = custom.map((entry, i) => String(i + 1) + ". `" + entry.word + "` · " + entry.language).join("\n") || "No custom words configured.";
+        await interaction.reply({ content: ("Built-in multilingual filter: " + BUILTIN_BADWORD_COUNT + " terms\nCustom server terms (" + custom.length + "):\n" + listing).slice(0, 1900), ephemeral: true }); return;
       }
       if (sub === "search") {
         const builtIn = findBlockedTerm(word) !== null;
         const customMatch = custom.some(entry => entry.word === word);
         await interaction.reply({ content: builtIn || customMatch ? "`" + word + "` is in the blocked filter." : "`" + word + "` is not currently blocked.", ephemeral: true }); return;
       }
-      if (!word || word.length > 80 || !/^[\\p{L}\\p{N} ]+$/u.test(word)) { await interaction.reply({ content: "Use letters, numbers and spaces only (maximum 80 characters).", ephemeral: true }); return; }
+      if (!word || word.length > 80 || !/^[\p{L}\p{N} ]+$/u.test(word)) { await interaction.reply({ content: "Use letters, numbers and spaces only (maximum 80 characters).", ephemeral: true }); return; }
       if (sub === "add") {
         const language = interaction.options.getString("language") ?? "custom";
         try { await prisma.badWord.create({ data: { guildId: guild.id, word, language, createdBy: actorId } });
@@ -1029,7 +1029,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const listing = words.length
           ? words.map((word, index) => `${index + 1}. \`${word}\``).join("\n")
           : "No blocked words configured.";
-        await interaction.reply({ content: `**Custom blocked words (${words.length}/100)**\\n${listing}\\n\\nBuilt-in multilingual profanity pack: **${BUILTIN_BADWORD_COUNT} terms** (English, Malayalam script/Manglish, Hindi/Hinglish, Tamil and Telugu).`, ephemeral: true });
+        await interaction.reply({ content: `**Custom blocked words (${words.length}/100)**\n${listing}\n\nBuilt-in multilingual profanity pack: **${BUILTIN_BADWORD_COUNT} terms** (English, Malayalam script/Manglish, Hindi/Hinglish, Tamil and Telugu).`, ephemeral: true });
         return;
       }
 
@@ -1076,7 +1076,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         new ButtonBuilder().setCustomId(`moderator-duty:off:${onDutyRole.id}:${offDutyRole.id}`).setLabel("Go Off Duty").setStyle(ButtonStyle.Secondary)
       );
       await (destination as TextChannel).send({
-        content: "**Moderator Duty Status**\\nUse the buttons below to update your status. Only members with the Discord **Moderate Members** permission can use this panel. Your On Duty and Off Duty roles will be switched automatically.",
+        content: "**Moderator Duty Status**\nUse the buttons below to update your status. Only members with the Discord **Moderate Members** permission can use this panel. Your On Duty and Off Duty roles will be switched automatically.",
         components: [buttons], allowedMentions: { parse: [] }
       });
       await interaction.reply({ content: "Moderator duty panel posted.", ephemeral: true });
@@ -1191,7 +1191,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           candidate.name === "🛠〢ᴍᴏᴅꜱ-logs" && candidate.isTextBased() && "send" in candidate
         );
         if (logChannel && logChannel.isTextBased() && "send" in logChannel) {
-          await logChannel.send({ content: `🔊 **Voice disconnect**\\nMember: <@${target.id}>\\nChannel: <#${channel.id}>\\nModerator: <@${actorId}>\\nReason: ${reason}\\nCase: #${entry.caseNumber}` }).catch(() => undefined);
+          await logChannel.send({ content: `🔊 **Voice disconnect**\nMember: <@${target.id}>\nChannel: <#${channel.id}>\nModerator: <@${actorId}>\nReason: ${reason}\nCase: #${entry.caseNumber}` }).catch(() => undefined);
         }
         await interaction.reply({ content: `Disconnected <@${target.id}> from <#${channel.id}> · Case #${entry.caseNumber}`, ephemeral: true });
         return;
@@ -1215,7 +1215,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         new ButtonBuilder().setCustomId("voice-disconnect-cancel").setLabel("Cancel").setStyle(ButtonStyle.Secondary)
       );
       await interaction.reply({
-        content: `**Confirm voice disconnect**\\nChannel: <#${channel.id}>\\nEligible members: **${members.length}**\\nYourself, the server owner and bots are excluded.\\nReason: ${reason}\\nThis will disconnect everyone listed above. Confirm within 30 seconds.`,
+        content: `**Confirm voice disconnect**\nChannel: <#${channel.id}>\nEligible members: **${members.length}**\nYourself, the server owner and bots are excluded.\nReason: ${reason}\nThis will disconnect everyone listed above. Confirm within 30 seconds.`,
         components: [buttons],
         ephemeral: true
       });
@@ -1250,7 +1250,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           candidate.name === "🛠〢ᴍᴏᴅꜱ-logs" && candidate.isTextBased() && "send" in candidate
         );
         if (logChannel && logChannel.isTextBased() && "send" in logChannel) {
-          await logChannel.send({ content: `🔊 **Bulk voice disconnect**\\nChannel: <#${channel.id}>\\nModerator: <@${actorId}>\\nDisconnected: **${disconnected}** · Failed: **${failed}**\\nReason: ${reason}` }).catch(() => undefined);
+          await logChannel.send({ content: `🔊 **Bulk voice disconnect**\nChannel: <#${channel.id}>\nModerator: <@${actorId}>\nDisconnected: **${disconnected}** · Failed: **${failed}**\nReason: ${reason}` }).catch(() => undefined);
         }
         await button.editReply({ content: `Voice disconnect complete · Disconnected: **${disconnected}** · Failed: **${failed}** · Channel: <#${channel.id}>`, components: [] });
       });
