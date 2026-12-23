@@ -1106,13 +1106,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
         try { await prisma.badWord.create({ data: { guildId: guild.id, word, language, createdBy: actorId } });
           customWordCache.delete(guild.id);
           await prisma.auditEvent.create({ data: { guildId: guild.id, actorId, action: "BADWORD_ADDED", metadata: { word, language } } });
+          await sendBotActionLog(guild, "BADWORD_ADDED", actorId, "Added a custom blocked term for language " + language + ".", actorId).catch(() => undefined);
           await interaction.reply({ content: "Added `" + word + "` to the server filter.", ephemeral: true });
         } catch { await interaction.reply({ content: "That word is already in the custom filter.", ephemeral: true }); }
         return;
       }
       if (sub === "remove") {
         const removed = await prisma.badWord.deleteMany({ where: { guildId: guild.id, word } });
-        if (removed.count) { customWordCache.delete(guild.id); await prisma.auditEvent.create({ data: { guildId: guild.id, actorId, action: "BADWORD_REMOVED", metadata: { word } } }); }
+        if (removed.count) { customWordCache.delete(guild.id); await prisma.auditEvent.create({ data: { guildId: guild.id, actorId, action: "BADWORD_REMOVED", metadata: { word } } }); await sendBotActionLog(guild, "BADWORD_REMOVED", actorId, "Removed a custom blocked term.", actorId).catch(() => undefined); }
         await interaction.reply({ content: removed.count ? "Removed `" + word + "` from the custom filter." : "That custom word was not found. Built-in words cannot be removed.", ephemeral: true }); return;
       }
     }
