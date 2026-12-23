@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { handleVcAccess, expireVcAccess } from "./vc-access.js";
-import { handleVcRoleJoin, handleVcRoleLeave, handleVcRoleVoiceState } from "./vc-role-access.js";
+import { ensureVcAccessPanel, handleVcRoleButton, handleVcRoleVoiceState, VC_ACCESS_BUTTON_ID } from "./vc-role-access.js";
 import { startDashboardControls } from "./dashboard-controls.js";
 import { ensureGuildSetup } from "./guild-setup.js";
 import { ensureControlCentre, handleControlCentre } from "./control-centre.js";
@@ -558,6 +558,7 @@ client.once(Events.ClientReady, async (readyClient) => {
   for (const guild of readyClient.guilds.cache.values()) {
     await ensureGuildSetup(guild, prisma).catch(error => console.error("Automatic server setup failed", guild.id, error));
     await ensureControlCentre(guild, prisma).catch(error => console.error("Control centre setup failed", guild.id, error));
+    await ensureVcAccessPanel(guild).catch(error => console.error("VC access panel setup failed", guild.id, error));
   }
   await updateWorkerHeartbeats();
   setInterval(() => { void expireVcAccess(client).catch((error) => console.error("VC expiry tick failed", error)); void dispatchScheduledMessages().catch((error) => console.error("Scheduler tick failed", error)); void dispatchDailyCommunityMessages().catch((error) => console.error("Community scheduler tick failed", error)); void dispatchGiveaways().catch((error) => console.error("Giveaway scheduler tick failed", error)); void dispatchScheduledActions().catch((error) => console.error("Scheduled moderation tick failed", error)); void updateWorkerHeartbeats().catch((error) => console.error("Worker heartbeat tick failed", error)); }, 30_000);
@@ -595,6 +596,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
   }
   if (await handleControlCentre(interaction, prisma).catch(error => { console.error("Control centre interaction failed", error); return false; })) return;
+  if (interaction.isButton() && interaction.customId === VC_ACCESS_BUTTON_ID) { await handleVcRoleButton(interaction); return; }
   if (interaction.isButton() && interaction.customId.startsWith("moderator-duty:")) {
     if (!hasPermission(interaction, PermissionFlagsBits.ModerateMembers)) {
       await interaction.reply({ content: "Only moderators with Moderate Members permission can change duty status.", ephemeral: true });
@@ -836,8 +838,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await interaction.reply({ content: "**🏆 Server XP Leaderboard**\n" + (lines.join("\n") || "No XP earned yet. Chat to start climbing!"), ephemeral: false });
       return;
     }
-    if (interaction.commandName === "vc-join") { await handleVcRoleJoin(interaction); return; }
-    if (interaction.commandName === "vc-leave") { await handleVcRoleLeave(interaction); return; }
     if (interaction.commandName === "vc-access") { await handleVcAccess(interaction, client); return; }
     if (interaction.commandName === "community") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) {
