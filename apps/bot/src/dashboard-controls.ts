@@ -14,7 +14,7 @@ export function startDashboardControls(client: Client, db: PrismaClient) {
       const channels = await guild.channels.fetch();
       const destination = channels.find(channel => channel?.name === "server-logs" && channel.isTextBased() && "send" in channel);
       if (destination && destination.isTextBased() && "send" in destination) {
-        await destination.send({ content: "**Noise Bot · " + action.replaceAll("_", " ") + "**\\nActor: <@" + actorId + ">\\n" + JSON.stringify(metadata).slice(0, 1200), allowedMentions: { parse: [] } });
+        await destination.send({ content: "**Noise Bot · " + action.replaceAll("_", " ") + "**\nActor: <@" + actorId + ">\n" + JSON.stringify(metadata).slice(0, 1200), allowedMentions: { parse: [] } });
       }
     } catch (error) { console.error("Dashboard action Discord log failed", action, error); }
   }
