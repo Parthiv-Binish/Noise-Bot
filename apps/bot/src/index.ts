@@ -556,9 +556,12 @@ client.once(Events.ClientReady, async (readyClient) => {
     console.error("Moderation database connection failed; moderation persistence is unavailable.", error);
   }
   for (const guild of readyClient.guilds.cache.values()) {
+    console.log("Starting VC access panel setup", { guildId: guild.id, guildName: guild.name });
+    await ensureVcAccessPanel(guild).then(result => {
+      console.log("VC access panel setup finished", { guildId: guild.id, success: result });
+    }).catch(error => console.error("VC access panel setup failed", { guildId: guild.id, error }));
     await ensureGuildSetup(guild, prisma).catch(error => console.error("Automatic server setup failed", guild.id, error));
     await ensureControlCentre(guild, prisma).catch(error => console.error("Control centre setup failed", guild.id, error));
-    await ensureVcAccessPanel(guild).catch(error => console.error("VC access panel setup failed", guild.id, error));
   }
   await updateWorkerHeartbeats();
   setInterval(() => { void expireVcAccess(client).catch((error) => console.error("VC expiry tick failed", error)); void dispatchScheduledMessages().catch((error) => console.error("Scheduler tick failed", error)); void dispatchDailyCommunityMessages().catch((error) => console.error("Community scheduler tick failed", error)); void dispatchGiveaways().catch((error) => console.error("Giveaway scheduler tick failed", error)); void dispatchScheduledActions().catch((error) => console.error("Scheduled moderation tick failed", error)); void updateWorkerHeartbeats().catch((error) => console.error("Worker heartbeat tick failed", error)); }, 30_000);
