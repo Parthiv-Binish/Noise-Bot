@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 type Channel = {id:string; name:string; type:number};
-type Event = {id:string; action:string; metadata:{kind:string;status?:string;result?:string;enabled?:boolean;time?:string;message?:string;channelId?:string;minutes?:number}; createdAt:string};
+type Event = {id:string; action:string; targetId?:string|null; metadata:{kind:string;status?:string;result?:string;enabled?:boolean;time?:string;message?:string;channelId?:string;minutes?:number;memberId?:string;until?:number;expiresAt?:number}; createdAt:string};
 export function BotControls() {
   const [channels,setChannels] = useState<Channel[]>([]);
   const [events,setEvents] = useState<Event[]>([]);
@@ -59,12 +59,12 @@ export function BotControls() {
         {!voice && <><label>Message<textarea className="form-input" rows={3} maxLength={1000} value={message} onChange={e=>setMessage(e.target.value)} placeholder="Welcome message supports {user}"/></label>
         <label><input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/> Enabled</label></>}
       </div>
-      <div className="action-footer"><span>{kind==="voice_grant" ? "Access expires automatically while the bot is online." : "Changes require server management permission."}</span><button className="action-submit" disabled={busy || !channelId || (kind==="voice_grant" && !memberId)} onClick={()=>void submit()}>{busy?"Saving…":voice?"Execute":"Save configuration"}</button></div>
+      <div className="action-footer"><span>{kind==="voice_grant" ? "Access expiry is stored in the database and retried after worker restarts." : "Changes require server management permission."}</span><button className="action-submit" disabled={busy || !channelId || (kind==="voice_grant" && !memberId)} onClick={()=>void submit()}>{busy?"Saving…":voice?"Execute":"Save configuration"}</button></div>
       {notice && <p>{notice}</p>}
     </section>
     <div className="section-head"><div><h2>Control activity</h2><p>Queued commands and bot results.</p></div><button className="text-button" onClick={()=>void refresh()}>Refresh</button></div>
     <div className="table-wrap"><table><thead><tr><th>Control</th><th>Status</th><th>Result</th><th>Time</th></tr></thead><tbody>
-      {events.map(e=><tr key={e.id}><td>{e.metadata?.kind}</td><td>{e.metadata?.status || (e.action==="DASH_CONFIG"?"Saved":"Queued")}</td><td>{e.metadata?.result || "—"}</td><td>{new Date(e.createdAt).toLocaleString()}</td></tr>)}
+      {events.map(e=><tr key={e.id}><td>{e.metadata?.kind || e.action}{(e.metadata?.memberId || e.targetId) ? " · " + (e.metadata?.memberId || e.targetId) : ""}</td><td>{e.metadata?.status || (e.action==="DASH_CONFIG"?"Saved":e.action==="VC_ACCESS_ACTIVE"?"active":e.action==="VC_ACCESS_DONE"?"expired":"Queued")}{(e.metadata?.until || e.metadata?.expiresAt) ? " · expires " + new Date(e.metadata.until || e.metadata.expiresAt!).toLocaleTimeString() : ""}</td><td>{e.metadata?.result || "—"}</td><td>{new Date(e.createdAt).toLocaleString()}</td></tr>)}
     </tbody></table></div>
   </>;
 }

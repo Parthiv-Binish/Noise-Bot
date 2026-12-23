@@ -1,25 +1,47 @@
-# Deployment guide
+# Production deployment
+
+## Release flow
+
+1. Develop and integrate on `feature/production-complete`.
+2. Require CI to pass for bot build, dashboard build and API typecheck.
+3. Review database migrations and Discord permissions.
+4. Merge the completed branch into `main` once the full release is ready.
+5. Deploy Render worker and Vercel dashboard from the same `main` revision. Do not deploy partial phases independently.
+
+The Render blueprint is configured to follow `main`; the Render service's actual branch setting must also be aligned to `main` before release. Vercel production should deploy only after the integration branch is complete and verified.
 
 ## Shared PostgreSQL database
 
-Use one dedicated PostgreSQL database for Noise Bot. Do not reuse databases belonging to other applications. Configure the same `DATABASE_URL` for the bot worker and Vercel dashboard API.
+Use one dedicated PostgreSQL database for Noise Bot. Configure the same `DATABASE_URL` for the bot worker and Vercel dashboard API. Keep credentials server-side.
 
-Run `npm run db:generate` and `npm run db:migrate` from the repository root for manual/VPS deployments. The Render Docker startup applies versioned migrations before launching the bot. The bot also registers its slash commands automatically on startup. The schema is defined in `packages/database/prisma/schema.prisma`; the dashboard reads those same tables.
+The Render Docker startup applies versioned Prisma migrations before launching the bot. For manual/VPS deployments run:
+
+```bash
+npm install
+npm run db:generate
+npm run db:migrate
+npm run build:bot
+```
+
+Do not use `db:push` as a production migration strategy. Review and back up the database before deploying schema changes.
 
 ## Discord bot worker
 
-The bot maintains a Discord Gateway connection, so it must run continuously as a worker or VPS process. Do not deploy it as a request/response serverless function.
+The bot maintains a Discord Gateway connection and must run as a persistent worker or VPS process. Do not deploy it as a request/response serverless function.
 
 Required environment variables:
-- `DISCORD_TOKEN` — bot token from the Discord Developer Portal.
-- `DISCORD_CLIENT_ID` — Discord application ID.
-- `DISCORD_GUILD_ID` — optional development guild for fast command registration.
-- `DATABASE_URL` — pooled PostgreSQL connection string for bot and dashboard runtime.
-- `DATABASE_URL_UNPOOLED` — direct PostgreSQL connection string for Prisma schema pushes and migrations.
+- `DISCORD_TOKEN`
+- `DATABASE_URL`
+- `ENABLE_MESSAGE_CONTENT_INTENT` — false by default; set true only after enabling Message Content Intent in the Developer Portal.
+- `ENABLE_GUILD_MEMBERS_INTENT` — false by default; set true only after enabling Server Members Intent in the Developer Portal.
 
-Set secrets in the worker host. Do not commit a real `.env` file.
+Optional:
+- `DISCORD_GUILD_ID` — guild for fast slash-command registration.
+- `TICKET_SUPPORT_ROLE_ID` — role to grant visibility to new support tickets.
 
-### Docker
+The bot needs View Channels, Send Messages, Read Message History, Manage Messages, Moderate Members, Kick Members, Ban Members, Manage Channels, Manage Roles and Move Members for the corresponding enabled features. Do not grant Administrator by default.
+
+### Docker / Render
 
 Build from the repository root:
 
@@ -30,45 +52,37 @@ docker run -d --name noise-bot --restart unless-stopped --env-file .env noise-bo
 
 The container needs outbound HTTPS/WebSocket access to Discord and outbound database connectivity.
 
-### VPS with systemd
-
-1. Install Node.js 26+ and npm 10+.
-2. Clone the repository and create a protected `.env` file.
-3. Run `npm install`, `npm run db:generate`, `npm run db:push` and `npm run build:bot`.
-4. Run `npm --workspace @noise-bot/bot run start` under a dedicated unprivileged Linux user.
-5. Configure systemd restart-on-failure and inspect logs with `journalctl`.
+Render Free can sleep and is not a reliable always-on Gateway worker. While sleeping, real-time AutoMod, voice controls and scheduled messages cannot run. Persistent jobs are recovered and retried when the worker returns, but exact-time delivery and continuous moderation require an always-on worker plan or VPS with restart-on-failure.
 
 ## Vercel dashboard and API
 
-The Vercel project should use the repository root as its root directory:
-- Install: `npm install`
-- Build: `npm run build:dashboard`
-- Output: `apps/dashboard/dist`
-- Node.js: 24.x (the configured Vercel runtime; root package supports Node.js 22.12+)
-- API region: Singapore (`sin1`)
+Project root directory: repository root.
 
-Set these environment variables in Vercel (Production, Preview and Development as appropriate):
+- Install command: `npm install`
+- Build command: `npm run build:dashboard`
+- Output directory: `apps/dashboard/dist`
+- Runtime: Vercel Node.js functions.
+
+Set these server-side environment variables in Production, Preview and Development as appropriate:
 - `APP_URL` — exact public dashboard origin.
 - `SESSION_SECRET` — random secret, minimum 32 characters.
 - `DISCORD_CLIENT_ID` — Discord application ID.
 - `DISCORD_CLIENT_SECRET` — Discord OAuth2 client secret.
-- `DISCORD_TOKEN` — bot token (server-side only).
+- `DISCORD_TOKEN` — bot token; never expose to the browser.
 - `DISCORD_GUILD_ID` — server ID.
-- `DATABASE_URL` — same database used by the bot.
+- `DATABASE_URL` — same database used by the worker.
 
-Register `https://YOUR_VERCEL_DOMAIN/api/auth/discord` as an OAuth2 redirect URI in the Discord Developer Portal. Do not prefix secrets with `VITE_`; they must never be sent to the browser.
+Register `https://YOUR_VERCEL_DOMAIN/api/auth/discord` as an OAuth2 redirect URI in the Developer Portal. Never prefix secrets with `VITE_`.
 
-The API includes `/api/auth/discord`, `/api/auth/me`, `/api/auth/logout`, `/api/guild/overview`, `/api/cases`, `/api/audit` and `/api/health`.
+## Operational checks
 
-The dashboard offers overview, case history, audit logs and warn/timeout/kick/ban actions. Write routes enforce the signed session, current guild permissions, action-specific permissions, role hierarchy and same-origin checks; the UI requires explicit confirmation and successful actions are written to the audit log. User-message purge remains available through the bot command in a text channel.
-
-## Verification checklist
-
-- Confirm CI passes for bot and dashboard builds.
-- Confirm the database schema is applied.
-- Confirm `/api/health` responds.
-- Confirm Discord OAuth callback uses the exact registered redirect URI.
-- Confirm a server owner / Manage Server moderator can sign in.
-- Confirm a non-moderator receives 403.
-- Confirm overview, cases and audit records load from the same guild and database.
-- Confirm the bot worker stays connected after process restart.
+- CI passes bot build, dashboard build and API typecheck.
+- Prisma migrations applied successfully before bot startup.
+- `/api/health` reports dashboard API and database status.
+- Dashboard overview shows a recent worker heartbeat.
+- Discord OAuth callback and guild authorization work.
+- Auto-created utility channels exist and staff log channels are private.
+- Test temporary VC access expiry, restart recovery, scheduled post retry and temporary ban expiry.
+- Test `/lockdown` and `/unlockdown` on a staging server before production use.
+- Confirm privileged intents are enabled in both Developer Portal and worker environment before relying on content/member event features.
+- Configure automated database backups and retention outside this repository.

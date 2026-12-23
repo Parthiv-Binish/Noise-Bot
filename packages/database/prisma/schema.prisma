@@ -34,7 +34,80 @@ model AuditEvent {
 
   @@index([guildId, createdAt])
 }
- 
+
+model GuildSettings {
+  guildId             String   @id
+  automod              Json?
+  tempVoiceLobbyId     String?
+  tempVoiceCategoryId  String?
+  selfRoleIds          String[] @default([])
+  updatedAt            DateTime @updatedAt
+}
+
+model ScheduledMessage {
+  id        String   @id @default(cuid())
+  guildId   String
+  channelId String
+  content   String
+  sendAt    DateTime
+  repeatEveryMinutes Int?
+  sentAt    DateTime?
+  claimedAt DateTime?
+  attemptCount Int @default(0)
+  lastError String?
+  createdBy String
+  createdAt DateTime @default(now())
+
+  @@index([guildId, sendAt, sentAt])
+}
+
+
+model CommunityItem {
+  id        String   @id @default(cuid())
+  guildId   String
+  kind      String
+  status    String   @default("OPEN")
+  title     String
+  content   String   @db.Text
+  creatorId String
+  targetId  String?
+  channelId String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  votes     CommunityVote[]
+
+  @@index([guildId, kind, status, createdAt])
+  @@index([guildId, creatorId, createdAt])
+  @@index([channelId])
+}
+
+model CommunityVote {
+  id        String   @id @default(cuid())
+  itemId    String
+  userId    String
+  choice    String
+  createdAt DateTime @default(now())
+  item      CommunityItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, userId])
+  @@index([itemId, choice])
+}
+
+model XpProfile {
+  id        String   @id @default(cuid())
+  guildId   String
+  userId    String
+  xp        Int      @default(0)
+  level     Int      @default(0)
+  messages  Int      @default(0)
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  @@unique([guildId, userId])
+  @@index([guildId, xp])
+}
+
 model BadWord {
   id        String   @id @default(cuid())
   guildId   String
@@ -45,4 +118,22 @@ model BadWord {
 
   @@unique([guildId, word])
   @@index([guildId, createdAt])
+}
+
+model ScheduledAction {
+  id          String   @id @default(cuid())
+  guildId     String
+  kind        String
+  targetId    String
+  actorId     String
+  executeAt   DateTime
+  status      String   @default("PENDING")
+  attempts    Int      @default(0)
+  lastError   String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  completedAt DateTime?
+
+  @@index([guildId, status, executeAt])
+  @@index([targetId, kind, status])
 }
