@@ -228,6 +228,22 @@ export const commandDefinitions = [
     .addUserOption((o) => o.setName("member").setDescription("Member to ban").setRequired(true))
     .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(500)),
   new SlashCommandBuilder()
+    .setName("tempban")
+    .setDescription("Ban a member temporarily and automatically unban them.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
+    .addUserOption(o => o.setName("member").setDescription("Member to ban").setRequired(true))
+    .addIntegerOption(o => o.setName("minutes").setDescription("Ban duration in minutes (1–40320)").setMinValue(1).setMaxValue(40320).setRequired(true))
+    .addStringOption(o => o.setName("reason").setDescription("Reason for the temporary ban").setRequired(true).setMaxLength(500)),
+  new SlashCommandBuilder()
+    .setName("lockdown")
+    .setDescription("Temporarily prevent @everyone from sending messages in text channels.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+    .addStringOption(o => o.setName("reason").setDescription("Reason for emergency lockdown").setMaxLength(500)),
+  new SlashCommandBuilder()
+    .setName("unlockdown")
+    .setDescription("Restore the @everyone send-message permissions saved by the last lockdown.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels),
+  new SlashCommandBuilder()
     .setName("duty-panel")
     .setDescription("Post a moderator On Duty / Off Duty button panel.")
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
