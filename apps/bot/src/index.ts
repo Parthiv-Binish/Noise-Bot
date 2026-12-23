@@ -1417,7 +1417,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await interaction.deferReply({ ephemeral: true });
       const channels = await guild.channels.fetch();
       if (!channels) throw new Error("Could not fetch server channels for lockdown.");
-      const textChannels = [...channels.values()].filter((channel): channel is TextChannel | import("discord.js").NewsChannel => channel.type === ChannelType.GuildText || channel.type === ChannelType.GuildAnnouncement);
+      const textChannels = [...channels.values()].filter((channel): channel is TextChannel | import("discord.js").NewsChannel => Boolean(channel && (channel.type === ChannelType.GuildText || channel.type === ChannelType.GuildAnnouncement)));
       const snapshot = textChannels.map(channel => {
         const overwrite = channel.permissionOverwrites.cache.get(guild.id);
         const sendState = overwrite?.allow.has(PermissionFlagsBits.SendMessages) ? "allow" : overwrite?.deny.has(PermissionFlagsBits.SendMessages) ? "deny" : "inherit";
