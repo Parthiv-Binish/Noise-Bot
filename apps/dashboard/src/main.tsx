@@ -188,6 +188,8 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
   const [category, setCategory] = useState("");
   const [selfRoleIds, setSelfRoleIds] = useState<string[]>([]);
   const [schedules, setSchedules] = useState<Array<{id:string;channelId:string;content:string;sendAt:string;repeatEveryMinutes:number|null;attemptCount:number;lastError:string|null}>>([]);
+  const [snapshots, setSnapshots] = useState<Array<{id:string;createdAt:string;metadata:any}>>([]);
+  const [snapshotId, setSnapshotId] = useState("");
   const [channelId, setChannelId] = useState("");
   const [content, setContent] = useState("");
   const [sendAt, setSendAt] = useState("");
@@ -203,6 +205,8 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
     setCategory(data.settings?.tempVoiceCategoryId ?? "");
     setSelfRoleIds(data.settings?.selfRoleIds ?? []);
     setSchedules(data.schedules ?? []);
+    setSnapshots(data.snapshots ?? []);
+    if (!snapshotId && data.snapshots?.length) setSnapshotId(data.snapshots[0].id);
     if (!channelId && channels.length) setChannelId(channels.find(c=>c.type===0||c.type===5)?.id ?? "");
   }
   useEffect(()=>{ void load().catch(e=>setMessage(e.message)); },[]);
@@ -211,6 +215,17 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
     setBusy(true); setMessage("");
     try { await api("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-settings",automod:{...automod,bannedWords:words.split("\n").map(x=>x.trim()).filter(Boolean)},tempVoiceLobbyId:lobby||null,tempVoiceCategoryId:category||null,selfRoleIds})}); setMessage("Settings saved. The bot will apply them on the next event."); }
     catch(e){setMessage(e instanceof Error?e.message:"Could not save settings.");} finally{setBusy(false);}
+  }
+  async function createSnapshot() {
+    setBusy(true); setMessage("");
+    try { await api("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"snapshot-config",label:"Dashboard backup"})}); await load(); setMessage("Configuration snapshot created."); }
+    catch(e){setMessage(e instanceof Error?e.message:"Could not create snapshot.");} finally{setBusy(false);}
+  }
+  async function restoreSnapshot() {
+    if(!snapshotId || !window.confirm("Restore this configuration snapshot? Current runtime markers will be preserved.")) return;
+    setBusy(true); setMessage("");
+    try { await api("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"restore-config",snapshotId})}); await load(); setMessage("Configuration restored."); }
+    catch(e){setMessage(e instanceof Error?e.message:"Could not restore snapshot.");} finally{setBusy(false);}
   }
   async function schedulePost() {
     setBusy(true);setMessage("");
@@ -261,6 +276,9 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
       <label>Room category<select className="form-input" value={category} onChange={e=>setCategory(e.target.value)}><option value="">No category</option>{channels.filter(c=>c.type===4).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
     </div>
     <button className="action-submit" disabled={busy} onClick={()=>void saveSettings()}>{busy?"Saving…":"Save automation settings"}</button>
+    <div className="divider"/>
+    <h2>Configuration backups</h2><p className="muted-text">Create a point-in-time backup of AutoMod, voice lobby and self-service role settings. Restore is audited and keeps live worker/setup markers.</p>
+    <div className="action-grid"><button className="action-submit" disabled={busy} onClick={()=>void createSnapshot()}>Create snapshot</button><label>Available snapshots<select className="form-input" value={snapshotId} onChange={e=>setSnapshotId(e.target.value)}><option value="">Select snapshot</option>{snapshots.map(item=><option key={item.id} value={item.id}>{new Date(item.createdAt).toLocaleString()}</option>)}</select></label><button className="action-submit" disabled={busy||!snapshotId} onClick={()=>void restoreSnapshot()}>Restore selected snapshot</button></div>
     {message&&<div className="action-success">{message}</div>}
     <p className="warning">Required for banned-word/link filtering: enable Message Content Intent in Discord Developer Portal, set ENABLE_MESSAGE_CONTENT_INTENT=true in Render, then redeploy. Without it, the bot remains online but cannot read message text. Anti-spam can still use message event timing. Grant Manage Messages, Manage Channels and Move Members to the bot. Existing voice rooms can be selected as the lobby.</p>
   </section>;
