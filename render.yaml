@@ -4,7 +4,7 @@ services:
     runtime: docker
     region: singapore
     plan: free
-    branch: feature/production-foundation
+    branch: main
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /healthz
@@ -16,3 +16,7 @@ services:
         sync: false
       - key: DATABASE_URL
         sync: false
+      - key: ENABLE_MESSAGE_CONTENT_INTENT
+        value: false
+      - key: ENABLE_GUILD_MEMBERS_INTENT
+        value: false
