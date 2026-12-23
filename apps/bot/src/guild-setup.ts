@@ -83,6 +83,16 @@ export async function ensureGuildSetup(guild: Guild, db: PrismaClient) {
     }
   }
   const next: Record<string, unknown> = { ...config, setupComplete: true, setupMessageIds: sentIds };
+  if (typeof next.enabled !== "boolean") next.enabled = true;
+  if (typeof next.antiSpam !== "boolean") next.antiSpam = true;
+  if (typeof next.repeatMessage !== "boolean") next.repeatMessage = true;
+  if (typeof next.mentionSpam !== "boolean") next.mentionSpam = true;
+  if (typeof next.antiRaid !== "boolean") next.antiRaid = true;
+  if (typeof next.blockLinks !== "boolean") next.blockLinks = false;
+  if (typeof next.maxMessages !== "number") next.maxMessages = 5;
+  if (typeof next.windowSeconds !== "number") next.windowSeconds = 5;
+  if (typeof next.maxRepeats !== "number") next.maxRepeats = 3;
+  if (typeof next.maxMentions !== "number") next.maxMentions = 5;
   if (typeof next.communityDailyEnabled !== "boolean") next.communityDailyEnabled = true;
   if (!next.communityChannelId) next.communityChannelId = channelIds.community;
   if (!next.communityMorningTime) next.communityMorningTime = "08:00";
