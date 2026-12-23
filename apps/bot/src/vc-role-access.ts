@@ -25,7 +25,9 @@ export async function ensureVcAccessPanel(guild: Guild) {
     console.error("Could not fetch channels before VC access panel setup", { guildId: guild.id, error });
     return null;
   });
-  const availableChannels = fetchedChannels ?? guild.channels.cache;
+  const availableChannels = fetchedChannels
+    ? Array.from(fetchedChannels.values())
+    : Array.from(guild.channels.cache.values());
   let channel: TextChannel | undefined = availableChannels.find((item): item is TextChannel =>
     item !== null && item.type === ChannelType.GuildText && item.name === VC_ACCESS_PANEL_CHANNEL_NAME
   );
