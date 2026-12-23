@@ -100,6 +100,30 @@ async function sendModerationLog(guild: import("discord.js").Guild, action: stri
   await logChannel.send({ embeds: [embed], allowedMentions: { parse: [] } });
 }
 
+
+async function createTicketTranscript(guild: import("discord.js").Guild, channel: TextChannel, ticketId: string, title: string) {
+  const messages: import("discord.js").Message[] = [];
+  let before: string | undefined;
+  for (let page = 0; page < 5; page++) {
+    const batch = await channel.messages.fetch({ limit: 100, ...(before ? { before } : {}) });
+    if (!batch.size) break;
+    messages.push(...batch.values());
+    before = batch.last()?.id;
+    if (batch.size < 100 || !before) break;
+  }
+  messages.sort((a, b) => a.createdTimestamp - b.createdTimestamp);
+  const lines = messages.map(message => {
+    const files = [...message.attachments.values()].map(file => "[Attachment: " + file.name + "] " + file.url).join(" ");
+    return "[" + new Date(message.createdTimestamp).toISOString() + "] " + message.author.tag + " (" + message.author.id + "): " + (message.cleanContent || "[no text]") + (files ? " " + files : "");
+  });
+  const transcript = "Noise Bot ticket transcript\nTicket: " + ticketId + "\nSubject: " + title + "\nChannel: " + channel.name + " (" + channel.id + ")\nMessages included: " + messages.length + "\n\n" + lines.join("\n");
+  const file = new AttachmentBuilder(Buffer.from(transcript.slice(0, 180_000), "utf8"), { name: "ticket-" + ticketId + ".txt" });
+  const allChannels = await guild.channels.fetch().catch(() => null);
+  const destination = allChannels ? allChannels.find(item => item && item.name === "server-logs" && item.isTextBased() && "send" in item) : null;
+  const target = destination && destination.isTextBased() && "send" in destination ? destination : channel;
+  const posted = await target.send({ content: "**Ticket transcript archived** · " + title + " · <#" + channel.id + "> · " + messages.length + " messages.", files: [file], allowedMentions: { parse: [] } });
+  return { messageId: posted.id, messageCount: messages.length, channelId: target.id };
+}
 async function sendBotActionLog(guild: import("discord.js").Guild, action: string, actorId: string, details: string, targetId?: string) {
   const allChannels = await guild.channels.fetch().catch(() => null);
   const serverLog = allChannels ? [...allChannels.values()].find(item => item && item.name === "server-logs" && item.isTextBased() && "send" in item) : null;
