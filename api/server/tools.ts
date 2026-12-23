@@ -35,11 +35,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!access) return;
     const db = sqlClient();
     if (req.method === "GET") {
-      const [settings, schedules] = await Promise.all([
+      const [settings, schedules, snapshots] = await Promise.all([
         db`SELECT "automod", "tempVoiceLobbyId", "tempVoiceCategoryId", "selfRoleIds" FROM "GuildSettings" WHERE "guildId" = ${access.guildId} LIMIT 1`,
-        db`SELECT id, "channelId", content, "sendAt", "repeatEveryMinutes", "createdAt", "attemptCount", "lastError" FROM "ScheduledMessage" WHERE "guildId" = ${access.guildId} AND "sentAt" IS NULL ORDER BY "sendAt" ASC LIMIT 50`
+        db`SELECT id, "channelId", content, "sendAt", "repeatEveryMinutes", "createdAt", "attemptCount", "lastError" FROM "ScheduledMessage" WHERE "guildId" = ${access.guildId} AND "sentAt" IS NULL ORDER BY "sendAt" ASC LIMIT 50`,
+        db`SELECT id, "createdAt", metadata FROM "AuditEvent" WHERE "guildId" = ${access.guildId} AND action = 'CONFIG_SNAPSHOT' ORDER BY "createdAt" DESC LIMIT 10`
       ]);
-      return res.status(200).json({ settings: settings[0] ?? { automod: { enabled: false, bannedWords: [], blockLinks: false, antiSpam: false, maxMessages: 5, windowSeconds: 5 }, tempVoiceLobbyId: null, tempVoiceCategoryId: null, selfRoleIds: [] }, schedules });
+      return res.status(200).json({ settings: settings[0] ?? { automod: { enabled: false, bannedWords: [], blockLinks: false, antiSpam: false, maxMessages: 5, windowSeconds: 5 }, tempVoiceLobbyId: null, tempVoiceCategoryId: null, selfRoleIds: [] }, schedules, snapshots });
     }
     const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, any>;
     const config = discordConfig();
