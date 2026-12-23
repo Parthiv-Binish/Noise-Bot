@@ -1173,8 +1173,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
         return;
       }
 
-      const channel = interaction.options.getChannel("channel", true);
-      if (channel.type !== ChannelType.GuildVoice && channel.type !== ChannelType.GuildStageVoice) {
+      const selectedChannel = interaction.options.getChannel("channel", true);
+      const channel = await guild.channels.fetch(selectedChannel.id);
+      if (!channel || (channel.type !== ChannelType.GuildVoice && channel.type !== ChannelType.GuildStageVoice)) {
         await interaction.reply({ content: "Select a voice or stage channel.", ephemeral: true });
         return;
       }
