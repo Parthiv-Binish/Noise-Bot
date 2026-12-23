@@ -51,7 +51,9 @@ export async function ensureControlCentre(guild:Guild,db:PrismaClient) {
   {label:"Moderation",value:"moderation",description:"Warn, timeout, kick, ban · Staff"},
   {label:"Voice controls",value:"voice",description:"Disconnect members or clear a voice channel · Staff"},
   {label:"Server management",value:"server",description:"Create and delete channels and roles · Staff"},
-  {label:"AutoMod",value:"automod",description:"Enable filters and manage blocked words · Staff"},
+  {label:"AutoMod",value:"automod",description:"Enable filters and manage blocked words · King Admin"},
+  {label:"Management",value:"management",description:"Tickets, reports, community items and cases · Staff"},
+  {label:"Automation",value:"automation",description:"Scheduled posts, welcome and daily messages · King Admin"},
   {label:"Help",value:"help",description:"How to use the control centre"}
  ))]});
  ids["bot-control"]=message.id;
