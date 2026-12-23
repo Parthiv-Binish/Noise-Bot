@@ -44,7 +44,7 @@ export async function ensureControlCentre(guild:Guild,db:PrismaClient) {
   {label:"Voice controls",value:"voice",description:"Disconnect members or clear a voice channel · Staff"},
   {label:"Server management",value:"server",description:"Create and delete channels and roles · Staff"},
   {label:"AutoMod",value:"automod",description:"Enable filters and manage blocked words · Staff"},
-  {label:"Help",value:"help",description:"How to use the control centre"}
+  {label:"Management",value:"management",description:"Tickets, reports, community items and cases · Staff"},{label:"Automation",value:"automation",description:"Scheduled posts, welcome and daily messages · King Admin"},{label:"Help",value:"help",description:"How to use the control centre"}
  ))]}):await channel.send({embeds:[embed],components:[new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder().setCustomId("noise:category").setPlaceholder("What would you like to do?").addOptions(
   {label:"Member tools",value:"member",description:"Tickets, suggestions and private reports"},
   {label:"Community",value:"community",description:"Polls, giveaways and community tools"},
@@ -65,7 +65,9 @@ const actions:Record<string,Array<{label:string;value:string;description:string}
  moderation:[{label:"Warn member",value:"warn",description:"Record a warning"},{label:"Timeout member",value:"timeout",description:"Temporarily restrict chat"},{label:"Kick member",value:"kick",description:"Remove member from server"},{label:"Ban member",value:"ban",description:"Ban member from server"},{label:"Remove timeout",value:"untimeout",description:"Remove active timeout"}],
  voice:[{label:"Disconnect member",value:"disconnect-user",description:"Disconnect one member"},{label:"Clear voice channel",value:"disconnect-channel",description:"Disconnect everyone in a voice channel"}],
  server:[{label:"Create text channel",value:"create-channel",description:"Create a text channel"},{label:"Create voice channel",value:"create-voice",description:"Create a voice channel"},{label:"Create role",value:"create-role",description:"Create a role"},{label:"Edit channel",value:"edit-channel",description:"Rename or update channel topic"},{label:"Edit role",value:"edit-role",description:"Rename a role"},{label:"Delete channel",value:"delete-channel",description:"Delete after confirmation"},{label:"Delete role",value:"delete-role",description:"Delete after confirmation"}],
- automod:[{label:"Enable AutoMod",value:"automod-on",description:"Enable automatic moderation"},{label:"Disable AutoMod",value:"automod-off",description:"Disable automatic moderation"},{label:"Add blocked word",value:"word-add",description:"Add custom blocked term"},{label:"Remove blocked word",value:"word-remove",description:"Remove custom blocked term"}]
+ automod:[{label:"Enable AutoMod",value:"automod-on",description:"Enable automatic moderation"},{label:"Disable AutoMod",value:"automod-off",description:"Disable automatic moderation"},{label:"Add blocked word",value:"word-add",description:"Add custom blocked term"},{label:"Remove blocked word",value:"word-remove",description:"Remove custom blocked term"}],
+ management:[{label:"List open tickets",value:"ticket-list",description:"Show recent open tickets"},{label:"Update ticket",value:"ticket-manage",description:"Close or reopen a ticket"},{label:"List community items",value:"community-list",description:"Show reports, suggestions, polls and giveaways"},{label:"Update community item",value:"community-manage",description:"Close or delete an item"},{label:"Look up moderation cases",value:"case-search",description:"View a member’s recent cases"}],
+ automation:[{label:"Schedule a message",value:"schedule-create",description:"Send a message later"},{label:"Cancel scheduled message",value:"schedule-cancel",description:"Cancel a pending message"},{label:"Send announcement",value:"announcement",description:"Post an announcement"},{label:"Configure welcome message",value:"welcome-config",description:"Set welcome channel and text"},{label:"Configure daily greetings",value:"daily-config",description:"Set daily message schedule"}]
 };
 const forms:Record<string,ModalBuilder>={
  ticket:modal("ticket","Open support ticket",[field("subject","Subject","What do you need help with?",TextInputStyle.Short,true,90),field("details","Details","Explain what happened",TextInputStyle.Paragraph,true,1500)]),
@@ -90,7 +92,15 @@ const forms:Record<string,ModalBuilder>={
  "delete-channel":modal("delete-channel","Delete channel · confirmation",[field("channel","Channel ID","Discord channel ID"),field("confirm","Type DELETE to confirm","DELETE",TextInputStyle.Short,true,6)]),
  "delete-role":modal("delete-role","Delete role · confirmation",[field("role","Role ID","Discord role ID"),field("confirm","Type DELETE to confirm","DELETE",TextInputStyle.Short,true,6)]),
  "word-add":modal("word-add","Add blocked word",[field("word","Word or phrase","Custom blocked term")]),
- "word-remove":modal("word-remove","Remove blocked word",[field("word","Exact custom word","Custom blocked term")])
+ "word-remove":modal("word-remove","Remove blocked word",[field("word","Exact custom word","Custom blocked term")]),
+ "ticket-manage":modal("ticket-manage","Update ticket",[field("item","Ticket ID","Community item ID"),field("status","Action (CLOSE/REOPEN)","CLOSE")]),
+ "community-manage":modal("community-manage","Update community item",[field("item","Item ID","Community item ID"),field("action","Action (CLOSE/DELETE)","CLOSE")]),
+ "case-search":modal("case-search","Look up moderation cases",[field("target","Member ID","Discord user ID")]),
+ "schedule-create":modal("schedule-create","Schedule a message",[field("channel","Channel ID","Discord channel ID"),field("message","Message","Message to send",TextInputStyle.Paragraph,true,1800),field("sendAt","Send at (ISO or YYYY-MM-DD HH:mm)","2026-12-24 09:00"),field("repeat","Repeat minutes (optional)","1440",TextInputStyle.Short,false,8)]),
+ "schedule-cancel":modal("schedule-cancel","Cancel scheduled message",[field("schedule","Scheduled message ID","ID from schedule list")]),
+ announcement:modal("announcement","Send announcement",[field("channel","Channel ID","Announcements channel ID"),field("message","Announcement","Write announcement",TextInputStyle.Paragraph,true,1800)]),
+ "welcome-config":modal("welcome-config","Configure welcome message",[field("channel","Channel ID","Welcome channel ID"),field("message","Welcome text","Welcome {user}!",TextInputStyle.Paragraph,true,1500)]),
+ "daily-config":modal("daily-config","Configure daily greetings",[field("channel","Channel ID","Community channel ID"),field("morning","Morning time (HH:mm)","08:00"),field("evening","Evening time (HH:mm)","19:00"),field("enabled","Enabled (YES/NO)","YES")])
 };
 export async function handleControlCentre(i:Interaction,db:PrismaClient):Promise<boolean>{
  if(!i.inGuild()||!i.guild)return false;
