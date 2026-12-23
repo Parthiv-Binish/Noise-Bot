@@ -82,6 +82,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       await db`INSERT INTO "GuildSettings" ("guildId", "automod", "tempVoiceLobbyId", "tempVoiceCategoryId", "selfRoleIds", "updatedAt")
         VALUES (${access.guildId}, ${JSON.stringify(safeAutomod)}::jsonb, ${lobby}, ${category}, ${selfRoleIds}, NOW())
         ON CONFLICT ("guildId") DO UPDATE SET "automod" = EXCLUDED."automod", "tempVoiceLobbyId" = EXCLUDED."tempVoiceLobbyId", "tempVoiceCategoryId" = EXCLUDED."tempVoiceCategoryId", "selfRoleIds" = EXCLUDED."selfRoleIds", "updatedAt" = NOW()`;
+      await db`INSERT INTO "AuditEvent" ("id", "guildId", "actorId", action, metadata, "createdAt") VALUES (${crypto.randomUUID()}, ${access.guildId}, ${access.session.userId}, 'CONFIG_UPDATED', ${JSON.stringify({ fields: Object.keys(safeAutomod).filter(key => !["workerHeartbeatAt", "setupMessageIds", "communityLastSent", "birthdayLastSent"].includes(key)), selfRoleCount: selfRoleIds.length, voiceLobbyConfigured: Boolean(lobby), voiceCategoryConfigured: Boolean(category) })}::jsonb, NOW())`;
       return res.status(200).json({ success: true });
     }
     if (body.action === "snapshot-config") {
