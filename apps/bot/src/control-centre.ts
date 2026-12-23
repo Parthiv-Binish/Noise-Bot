@@ -193,10 +193,11 @@ export async function handleControlCentre(i:Interaction,db:PrismaClient):Promise
     const name=rawName.normalize("NFKC").toLowerCase().replace(/[^a-z0-9-]/g,"-").replace(/-+/g,"-").replace(/^-|-$/g,"").slice(0,90);
     if(!name){await reply(i,"Invalid channel name. Use letters, numbers and hyphens.");return true;}
     const existing=await g.channels.fetch();
+    const existingChannels=[...existing.values()].filter((ch):ch is NonNullable<typeof ch>=>ch!==null);
     const normalized=normalizeChannelName(name);
-    const duplicate=existing.find(ch=>ch&&normalizeChannelName(ch.name)===normalized);
+    const duplicate=existingChannels.find(ch=>normalizeChannelName(ch.name)===normalized);
     if(duplicate){await reply(i,"A channel with the same name already exists (including styled/Unicode channel names): <#"+duplicate.id+">. I did not create a duplicate.");return true;}
-    const similar=existing.filter(ch=>ch&&ch.type===(action==="create-voice"?ChannelType.GuildVoice:ChannelType.GuildText))
+    const similar=existingChannels.filter(ch=>ch.type===(action==="create-voice"?ChannelType.GuildVoice:ChannelType.GuildText))
       .map(ch=>({channel:ch,distance:editDistance(normalized,normalizeChannelName(ch.name))}))
       .filter(x=>x.distance<=Math.max(1,Math.floor(normalized.length*0.22)))
       .sort((a,b)=>a.distance-b.distance)[0];
