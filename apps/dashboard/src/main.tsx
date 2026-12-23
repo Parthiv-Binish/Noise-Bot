@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Activity, ShieldCheck, Users, MessageSquare, Settings, ArrowUpRight, Terminal, LockKeyhole, LogOut, RefreshCw, Hash, ScrollText, Server, ChevronRight, Filter, Trash2, Plus } from "lucide-react";
 import "./style.css";
+import { BotControls } from "./BotControls";
 
 type User = { id: string; username: string; avatar: string | null };
 type Guild = { id: string; name: string; icon?: string | null; memberCount: number | null; presenceCount: number | null; channelCount: number; roleCount: number; verificationLevel: number };
@@ -123,6 +124,7 @@ function App() {
   }
   const nav = [
     { id: "overview", label: "Overview", icon: Activity },
+    { id: "controls", label: "Bot controls", icon: Terminal },
     { id: "moderation", label: "Moderation", icon: ShieldCheck },
     { id: "badwords", label: "Bad words", icon: Filter },
     { id: "audit", label: "Audit log", icon: ScrollText },
@@ -154,6 +156,7 @@ function App() {
       <header><div><small>SERVER MANAGEMENT / {tab.toUpperCase()}</small><h1>{tab === "overview" ? "Control center" : nav.find(x => x.id === tab)?.label}</h1><p>Live server information and moderation records from Discord and PostgreSQL.</p></div><div className="header-actions"><button className="icon-button" onClick={() => void load()} disabled={refreshing}><RefreshCw className={refreshing ? "spin" : ""}/></button><div className="profile">{user.avatar ? <img src={user.avatar} alt=""/> : <span className="avatar">{user.username.slice(0,1).toUpperCase()}</span>}<span>{user.username}</span></div><button className="icon-button" title="Sign out" onClick={() => void logout()}><LogOut/></button></div></header>
       {error && <div className="error">{error}</div>}
       {dataWarning && <div className="warning">{dataWarning} The Discord connection may be active while the database is still being configured.</div>}
+      {tab === "controls" && <BotControls/>}
       {tab === "overview" && <>
         <section className="welcome"><div><span className="live-dot"></span> LIVE SERVER CONNECTION<h2>{guild?.name || "Your Discord server"}</h2><p>Discord API connection verified. Dashboard access is permission-checked on every request.</p></div><Server size={42}/></section>
         <div className="stats">
