@@ -16,7 +16,3 @@ services:
         sync: false
       - key: DATABASE_URL
         sync: false
-      - key: ENABLE_MESSAGE_CONTENT_INTENT
-        value: false
-      - key: ENABLE_GUILD_MEMBERS_INTENT
-        value: false
