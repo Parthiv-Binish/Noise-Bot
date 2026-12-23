@@ -10,6 +10,22 @@ const publicSpecs = [
   { name: "support", topic: "Use /ticket open to create a private support ticket.", readOnly: false }
 ] as const;
 
+const normalizeName = (value: string) => value.normalize("NFKC").toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+function nameDistance(a: string, b: string) {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { let previous = row[0]; row[0] = i; for (let j = 1; j <= b.length; j++) { const old = row[j]; row[j] = Math.min(row[j] + 1, row[j - 1] + 1, previous + (a[i - 1] === b[j - 1] ? 0 : 1)); previous = old; } }
+  return row[b.length];
+}
+function findExistingName(guild: Guild, name: string, type: ChannelType) {
+  const wanted = normalizeName(name);
+  const channels = [...guild.channels.cache.values()].filter(channel => channel.type === type);
+  const exact = channels.find(channel => normalizeName(channel.name) === wanted);
+  if (exact) return exact;
+  return channels.map(channel => ({ channel, distance: nameDistance(wanted, normalizeName(channel.name)) }))
+    .filter(item => item.distance <= Math.max(1, Math.floor(wanted.length * 0.22)))
+    .sort((a, b) => a.distance - b.distance)[0]?.channel ?? null;
+}
+
 const utility: Record<string, string> = {
   welcome: "👋 **Welcome to the server!**\n\nStart with <#RULES>, check announcements, and introduce yourself in the community. Need help? Use `/ticket open`. Have fun and treat everyone with respect.",
   rules: "📜 **Community rules**\n\n1. Respect every member. Harassment, hate speech and targeted abuse are not allowed.\n2. No spam, scams, malicious links or unsolicited advertising.\n3. Keep conversations in the appropriate channels.\n4. Do not share private information.\n5. Follow Discord Terms and Community Guidelines.\n6. Follow moderator instructions.\n\nModerators may remove content or restrict access to keep the community safe.",
@@ -23,7 +39,7 @@ const utility: Record<string, string> = {
 };
 
 async function getOrCreateText(guild: Guild, name: string, parentId: string, topic: string, readOnly: boolean, botId: string) {
-  const existing = guild.channels.cache.find(channel => channel.name === name && channel.type === ChannelType.GuildText);
+  const existing = findExistingName(guild, name, ChannelType.GuildText) as TextChannel | null;
   if (existing) return existing;
   return guild.channels.create({
     name, type: ChannelType.GuildText, parent: parentId, topic,
@@ -41,13 +57,13 @@ export async function ensureGuildSetup(guild: Guild, db: PrismaClient) {
     console.warn("Noise Bot needs Manage Channels to create utility channels.", guild.id);
     return;
   }
-  let publicCategory = guild.channels.cache.find(channel => channel.type === ChannelType.GuildCategory && channel.name === "COMMUNITY");
+  let publicCategory = findExistingName(guild, "COMMUNITY", ChannelType.GuildCategory);
   if (!publicCategory) publicCategory = await guild.channels.create({ name: "COMMUNITY", type: ChannelType.GuildCategory });
   const roles = await guild.roles.fetch();
   const staffRoles = [...roles.values()].filter(role => !role.managed && role.id !== guild.id && (
     role.permissions.has(PermissionFlagsBits.Administrator) || role.permissions.has(PermissionFlagsBits.ManageGuild) || role.permissions.has(PermissionFlagsBits.ModerateMembers) || role.permissions.has(PermissionFlagsBits.ManageMessages) || role.permissions.has(PermissionFlagsBits.BanMembers) || role.permissions.has(PermissionFlagsBits.KickMembers)
   ));
-  let staffCategory = guild.channels.cache.find(channel => channel.type === ChannelType.GuildCategory && channel.name === "STAFF LOGS");
+  let staffCategory = findExistingName(guild, "STAFF LOGS", ChannelType.GuildCategory);
   if (!staffCategory) staffCategory = await guild.channels.create({
     name: "STAFF LOGS", type: ChannelType.GuildCategory,
     permissionOverwrites: [
@@ -62,7 +78,7 @@ export async function ensureGuildSetup(guild: Guild, db: PrismaClient) {
     channelIds[spec.name] = channel.id;
   }
   for (const name of ["mod-logs", "server-logs", "bot-status"]) {
-    let channel = guild.channels.cache.find((item): item is TextChannel => item.name === name && item.type === ChannelType.GuildText);
+    let channel = findExistingName(guild, name, ChannelType.GuildText) as TextChannel | null;
     if (!channel) channel = await guild.channels.create({ name, type: ChannelType.GuildText, parent: staffCategory.id });
     else if (channel.parentId !== staffCategory.id) await channel.setParent(staffCategory.id, { lockPermissions: false, reason: "Place Noise Bot staff logs in the private staff category" });
     await channel.permissionOverwrites.edit(guild.id, { ViewChannel: false }, { reason: "Keep Noise Bot staff logs private" });

@@ -36,6 +36,12 @@ const client = new Client({
   ]
 });
 const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;
+const normalizeDiscordChannelName = (value: string) => value.normalize("NFKC").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+function channelNameDistance(a: string, b: string) {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { let previous = row[0]; row[0] = i; for (let j = 1; j <= b.length; j++) { const old = row[j]; row[j] = Math.min(row[j] + 1, row[j - 1] + 1, previous + (a[i - 1] === b[j - 1] ? 0 : 1)); previous = old; } }
+  return row[b.length];
+}
 
 async function recordCase(
   guildId: string,
@@ -568,6 +574,24 @@ client.once(Events.ClientReady, async (readyClient) => {
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.inGuild() || !interaction.guild) return;
   const guild = interaction.guild;
+  const KING_ADMIN_ROLE_ID = "1000446645131034704";
+  const STAFF_MOD_ROLE_IDS = new Set(["1158651399173841006","1006777907051507743","1162415323207704627","1000644337069195264","1004038152471707688"]);
+  if (interaction.isChatInputCommand()) {
+    const actor = await guild.members.fetch(interaction.user.id).catch(() => null);
+    const roleIds = new Set(actor?.roles.cache.keys() ?? []);
+    const kingAdmin = roleIds.has(KING_ADMIN_ROLE_ID);
+    const staffMod = kingAdmin || [...STAFF_MOD_ROLE_IDS].some(id => roleIds.has(id));
+    const kingOnlyCommands = new Set(["automod","badwords","welcome","announce","create-channel","create-role","tempvoice","role","schedule-post","community","duty-panel","role-panel"]);
+    const staffCommands = new Set(["voice-disconnect","vc-access","timeout","kick","ban","unban","untimeout","tempban","purge-user","lockdown","unlockdown","warn","warnings","mod-note"]);
+    if (kingOnlyCommands.has(interaction.commandName) && !kingAdmin) {
+      await interaction.reply({ content: "Only the King Admin role can use this server-management command.", ephemeral: true });
+      return;
+    }
+    if (staffCommands.has(interaction.commandName) && !staffMod) {
+      await interaction.reply({ content: "This command is restricted to Staff & Mods and King Admin.", ephemeral: true });
+      return;
+    }
+  }
   if (await handleControlCentre(interaction, prisma).catch(error => { console.error("Control centre interaction failed", error); return false; })) return;
   if (interaction.isButton() && interaction.customId.startsWith("moderator-duty:")) {
     if (!hasPermission(interaction, PermissionFlagsBits.ModerateMembers)) {
@@ -1061,7 +1085,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await interaction.reply({ content: "You need Manage Channels permission.", ephemeral: true });
         return;
       }
-      const name = interaction.options.getString("name", true).trim().toLowerCase().replace(/[^a-z0-9-_]/g, "-").replace(/-+/g, "-").slice(0, 100);
+      const rawName = interaction.options.getString("name", true).trim();
+      const name = rawName.normalize("NFKC").toLowerCase().replace(/[^a-z0-9-_]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 100);
+      if (!name) { await interaction.reply({ content: "Invalid channel name.", ephemeral: true }); return; }
+      await guild.channels.fetch();
+      const existing = guild.channels.cache.find(channel => normalizeDiscordChannelName(channel.name) === normalizeDiscordChannelName(name));
+      if (existing) { await interaction.reply({ content: "A channel with this name already exists: <#" + existing.id + ">. No duplicate was created.", ephemeral: true }); return; }
+      const normalized = normalizeDiscordChannelName(name);
+      const similar = [...guild.channels.cache.values()].filter(channel => channel.type === type).map(channel => ({ channel, distance: channelNameDistance(normalized, normalizeDiscordChannelName(channel.name)) })).filter(item => item.distance <= Math.max(1, Math.floor(normalized.length * 0.22))).sort((a, b) => a.distance - b.distance)[0];
+      if (similar) { await interaction.reply({ content: "Possible typo or duplicate: <#" + similar.channel.id + "> is very similar to **" + similar.channel.name + "**. Check it before creating another channel.", ephemeral: true }); return; }
       const kind = interaction.options.getString("type", true);
       const type = kind === "voice" ? ChannelType.GuildVoice : kind === "announcement" ? ChannelType.GuildAnnouncement : kind === "category" ? ChannelType.GuildCategory : ChannelType.GuildText;
       const created = await guild.channels.create({ name, type });
