@@ -7,7 +7,7 @@ import { BotControls } from "./BotControls";
 import { BadWordsPanel } from "./BadWordsPanel";
 
 type User = { id: string; username: string; avatar: string | null };
-type Guild = { id: string; name: string; icon?: string | null; memberCount: number | null; presenceCount: number | null; channelCount: number; roleCount: number; verificationLevel: number };
+type Guild = { id: string; name: string; icon?: string | null; memberCount: number | null; presenceCount: number | null; channelCount: number; roleCount: number; verificationLevel: number; workerOnline?: boolean; workerLastSeen?: string | null };
 type Case = { id: string; caseNumber: number; targetId: string; moderatorId: string; type: string; reason: string; createdAt: string };
 type Audit = { id: string; actorId: string; action: string; targetId: string | null; createdAt: string };
 
@@ -157,7 +157,7 @@ function App() {
           <article><Users/><small>MEMBERS</small><strong>{guild?.memberCount?.toLocaleString() ?? "—"}</strong><em>Discord approximate count</em></article>
           <article><Hash/><small>CHANNELS</small><strong>{guild?.channelCount ?? "—"}</strong><em>Live channel count</em></article>
           <article><ShieldCheck/><small>MODERATION CASES</small><strong>{cases.length}</strong><em>Latest 20 records</em></article>
-          <article><ScrollText/><small>AUDIT EVENTS</small><strong>{audit.length}</strong><em>Latest 20 records</em></article>
+          <article><ScrollText/><small>AUDIT EVENTS</small><strong>{audit.length}</strong><em>Latest 20 records</em></article><article><Activity/><small>BOT WORKER</small><strong>{guild?.workerOnline ? "Online" : "Offline"}</strong><em>{guild?.workerLastSeen ? "Heartbeat " + new Date(guild.workerLastSeen).toLocaleTimeString() : "No heartbeat received"}</em></article>
         </div>
         <div className="section-head"><div><h2>Recent moderation</h2><p>Latest recorded actions in this server.</p></div><button className="text-button" onClick={() => setTab("moderation")}>View all <ArrowUpRight size={15}/></button></div>
         <CaseTable cases={cases.slice(0,5)}/>
