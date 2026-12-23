@@ -23,7 +23,7 @@ Noise Bot is a Discord community management system with a persistent Discord Gat
 - Welcome rule DMs, automatic join roles, member join/leave metadata logs.
 - Daily morning/evening messages (default 08:00 and 19:00 Asia/Kolkata) and birthday wishes.
 - Appreciation messages, announcements and recurring scheduled posts.
-- Private tickets, suggestions, reports, polls, appeals, giveaways, moderator notes, XP and leaderboards.
+- Private tickets with staff claim/unclaim and transcript export, suggestions, reports, polls, appeals, giveaways, moderator notes, XP and leaderboards.
 
 ### Dashboard
 - Discord OAuth2 with signed HttpOnly sessions and per-request server permission checks.
@@ -49,7 +49,7 @@ When the bot first connects to a server, it reconciles these utility channels if
 - `#server-logs`
 - `#bot-status`
 
-The staff category is private to the bot and roles with Administrator, Manage Server or Moderate Members permissions. The bot posts a one-time utility message in each public utility channel and stores message IDs to avoid reposting on restart. Existing channels are reused rather than duplicated. Daily greetings are enabled by default for a newly initialized server, using `#community`, 08:00 and 19:00 India time; existing settings are preserved.
+The staff category is private to the bot and roles with Administrator, Manage Server or Moderate Members permissions. The bot posts a one-time utility message in each public utility channel and stores message IDs to avoid reposting on restart. Existing channels are reused rather than duplicated. Daily greetings are enabled by default for a newly initialized server, using `#community`, 08:00 and 19:00 India time; existing settings are preserved. A safe baseline profanity and spam filter is enabled on first setup; existing explicit moderation settings are preserved.
 
 ## Architecture
 
