@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 type Channel = {id:string; name:string; type:number};
-type Event = {id:string; action:string; metadata:{kind:string;status?:string;result?:string;enabled?:boolean;time?:string;message?:string;channelId?:string;minutes?:number;memberId?:string;until?:number}; createdAt:string};
+type Event = {id:string; action:string; metadata:{kind:string;status?:string;result?:string;enabled?:boolean;time?:string;message?:string;channelId?:string;minutes?:number;memberId?:string;until?:number;expiresAt?:number}; createdAt:string};
 export function BotControls() {
   const [channels,setChannels] = useState<Channel[]>([]);
   const [events,setEvents] = useState<Event[]>([]);
@@ -64,7 +64,7 @@ export function BotControls() {
     </section>
     <div className="section-head"><div><h2>Control activity</h2><p>Queued commands and bot results.</p></div><button className="text-button" onClick={()=>void refresh()}>Refresh</button></div>
     <div className="table-wrap"><table><thead><tr><th>Control</th><th>Status</th><th>Result</th><th>Time</th></tr></thead><tbody>
-      {events.map(e=><tr key={e.id}><td>{e.metadata?.kind}{e.metadata?.memberId ? " · " + e.metadata.memberId : ""}</td><td>{e.metadata?.status || (e.action==="DASH_CONFIG"?"Saved":"Queued")}{e.metadata?.until ? " · expires " + new Date(e.metadata.until).toLocaleTimeString() : ""}</td><td>{e.metadata?.result || "—"}</td><td>{new Date(e.createdAt).toLocaleString()}</td></tr>)}
+      {events.map(e=><tr key={e.id}><td>{e.metadata?.kind || e.action}{e.metadata?.memberId ? " · " + e.metadata.memberId : ""}</td><td>{e.metadata?.status || (e.action==="DASH_CONFIG"?"Saved":e.action==="VC_ACCESS_ACTIVE"?"active":e.action==="VC_ACCESS_DONE"?"expired":"Queued")}{(e.metadata?.until || e.metadata?.expiresAt) ? " · expires " + new Date(e.metadata.until || e.metadata.expiresAt!).toLocaleTimeString() : ""}</td><td>{e.metadata?.result || "—"}</td><td>{new Date(e.createdAt).toLocaleString()}</td></tr>)}
     </tbody></table></div>
   </>;
 }
