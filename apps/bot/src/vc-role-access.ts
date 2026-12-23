@@ -1,5 +1,5 @@
 import {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, GuildChannelType, PermissionFlagsBits,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, ChannelType, PermissionFlagsBits,
   type ButtonInteraction, type Guild, type VoiceState
 } from "discord.js";
 
