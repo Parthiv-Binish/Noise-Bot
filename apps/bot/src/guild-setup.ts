@@ -42,7 +42,7 @@ export async function ensureGuildSetup(guild: Guild, db: PrismaClient) {
   if (!publicCategory) publicCategory = await guild.channels.create({ name: "COMMUNITY", type: ChannelType.GuildCategory });
   const roles = await guild.roles.fetch();
   const staffRoles = [...roles.values()].filter(role => !role.managed && role.id !== guild.id && (
-    role.permissions.has(PermissionFlagsBits.Administrator) || role.permissions.has(PermissionFlagsBits.ManageGuild) || role.permissions.has(PermissionFlagsBits.ModerateMembers)
+    role.permissions.has(PermissionFlagsBits.Administrator) || role.permissions.has(PermissionFlagsBits.ManageGuild) || role.permissions.has(PermissionFlagsBits.ModerateMembers) || role.permissions.has(PermissionFlagsBits.ManageMessages) || role.permissions.has(PermissionFlagsBits.BanMembers) || role.permissions.has(PermissionFlagsBits.KickMembers)
   ));
   let staffCategory = guild.channels.cache.find(channel => channel.type === ChannelType.GuildCategory && channel.name === "STAFF LOGS");
   if (!staffCategory) staffCategory = await guild.channels.create({
