@@ -1083,7 +1083,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const name = rawName.normalize("NFKC").toLowerCase().replace(/[^a-z0-9-_]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 100);
       if (!name) { await interaction.reply({ content: "Invalid channel name.", ephemeral: true }); return; }
       await guild.channels.fetch();
-      const normalizedName = (value: string) => value.normalize("NFKC").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+      const normalizedName = (value: string) => value.normalize("NFKC").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
       const existing = guild.channels.cache.find(channel => normalizedName(channel.name) === normalizedName(name));
       if (existing) { await interaction.reply({ content: "A channel with this name already exists: <#" + existing.id + ">. No duplicate was created.", ephemeral: true }); return; }
       const kind = interaction.options.getString("type", true);
