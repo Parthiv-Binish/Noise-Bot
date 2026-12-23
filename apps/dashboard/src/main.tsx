@@ -182,7 +182,7 @@ function App() {
 }
 
 function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string;name:string;type:number}>; roles: Array<{id:string;name:string;color:number;position:number}>; mode: "automod" | "scheduled" }) {
-  const [automod, setAutomod] = useState({ enabled:false, bannedWords:[] as string[], blockLinks:false, antiSpam:false, repeatMessage:false, mentionSpam:false, antiRaid:false, maxRepeats:3, maxMessages:5, windowSeconds:5, welcomeEnabled:false, welcomeRules:"", autoRoleId:"", communityDailyEnabled:false, communityChannelId:"", communityMorningTime:"08:00", communityEveningTime:"19:00" });
+  const [automod, setAutomod] = useState({ enabled:false, bannedWords:[] as string[], blockLinks:false, antiSpam:false, repeatMessage:false, mentionSpam:false, antiRaid:false, warningEscalationEnabled:false, warningThreshold:3, warningTimeoutMinutes:10, maxRepeats:3, maxMessages:5, windowSeconds:5, welcomeEnabled:false, welcomeRules:"", autoRoleId:"", communityDailyEnabled:false, communityChannelId:"", communityMorningTime:"08:00", communityEveningTime:"19:00" });
   const [words, setWords] = useState("");
   const [lobby, setLobby] = useState("");
   const [category, setCategory] = useState("");
@@ -199,7 +199,7 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
   async function load() {
     const data = await api<any>("/api/server/tools");
     const a = data.settings?.automod ?? {};
-    setAutomod({ enabled:a.enabled===true, bannedWords:Array.isArray(a.bannedWords)?a.bannedWords:[], blockLinks:a.blockLinks===true, antiSpam:a.antiSpam===true, repeatMessage:a.repeatMessage===true, mentionSpam:a.mentionSpam===true, antiRaid:a.antiRaid===true, maxRepeats:Number(a.maxRepeats)||3, maxMessages:Number(a.maxMessages)||5, windowSeconds:Number(a.windowSeconds)||5, welcomeEnabled:a.welcomeEnabled===true, welcomeRules:typeof a.welcomeRules==="string"?a.welcomeRules:"", autoRoleId:typeof a.autoRoleId==="string"?a.autoRoleId:"", communityDailyEnabled:a.communityDailyEnabled===true, communityChannelId:typeof a.communityChannelId==="string"?a.communityChannelId:"", communityMorningTime:typeof a.communityMorningTime==="string"?a.communityMorningTime:"08:00", communityEveningTime:typeof a.communityEveningTime==="string"?a.communityEveningTime:"19:00" });
+    setAutomod({ enabled:a.enabled===true, bannedWords:Array.isArray(a.bannedWords)?a.bannedWords:[], blockLinks:a.blockLinks===true, antiSpam:a.antiSpam===true, repeatMessage:a.repeatMessage===true, mentionSpam:a.mentionSpam===true, antiRaid:a.antiRaid===true, warningEscalationEnabled:a.warningEscalationEnabled===true, warningThreshold:Number(a.warningThreshold)||3, warningTimeoutMinutes:Number(a.warningTimeoutMinutes)||10, maxRepeats:Number(a.maxRepeats)||3, maxMessages:Number(a.maxMessages)||5, windowSeconds:Number(a.windowSeconds)||5, welcomeEnabled:a.welcomeEnabled===true, welcomeRules:typeof a.welcomeRules==="string"?a.welcomeRules:"", autoRoleId:typeof a.autoRoleId==="string"?a.autoRoleId:"", communityDailyEnabled:a.communityDailyEnabled===true, communityChannelId:typeof a.communityChannelId==="string"?a.communityChannelId:"", communityMorningTime:typeof a.communityMorningTime==="string"?a.communityMorningTime:"08:00", communityEveningTime:typeof a.communityEveningTime==="string"?a.communityEveningTime:"19:00" });
     setWords((a.bannedWords ?? []).join("\n"));
     setLobby(data.settings?.tempVoiceLobbyId ?? "");
     setCategory(data.settings?.tempVoiceCategoryId ?? "");
@@ -246,6 +246,9 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
       <label className="toggle-row"><input type="checkbox" checked={automod.repeatMessage} onChange={e=>setAutomod({...automod,repeatMessage:e.target.checked})}/> Delete repeated messages</label>
       <label className="toggle-row"><input type="checkbox" checked={automod.mentionSpam} onChange={e=>setAutomod({...automod,mentionSpam:e.target.checked})}/> Delete mention spam</label>
       <label className="toggle-row"><input type="checkbox" checked={automod.antiRaid} onChange={e=>setAutomod({...automod,antiRaid:e.target.checked})}/> Alert on join-burst raids (no auto-ban)</label>
+      <label className="toggle-row"><input type="checkbox" checked={automod.warningEscalationEnabled} onChange={e=>setAutomod({...automod,warningEscalationEnabled:e.target.checked})}/> Automatically timeout repeat offenders</label>
+      <label>Active warnings before escalation<input className="form-input" type="number" min="2" max="10" value={automod.warningThreshold} onChange={e=>setAutomod({...automod,warningThreshold:Number(e.target.value)})}/></label>
+      <label>Escalation timeout (minutes)<input className="form-input" type="number" min="1" max="1440" value={automod.warningTimeoutMinutes} onChange={e=>setAutomod({...automod,warningTimeoutMinutes:Number(e.target.value)})}/></label>
       <label>Repeated copies<input className="form-input" type="number" min="2" max="5" value={automod.maxRepeats} onChange={e=>setAutomod({...automod,maxRepeats:Number(e.target.value)})}/></label>
       <label>Maximum messages<input className="form-input" type="number" min="2" max="15" value={automod.maxMessages} onChange={e=>setAutomod({...automod,maxMessages:Number(e.target.value)})}/></label>
       <label>Time window (seconds)<input className="form-input" type="number" min="2" max="30" value={automod.windowSeconds} onChange={e=>setAutomod({...automod,windowSeconds:Number(e.target.value)})}/></label>
