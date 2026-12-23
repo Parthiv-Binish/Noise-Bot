@@ -19,8 +19,11 @@ async function finish(guild: Guild, id: string, channelId: string, memberId: str
   if (channel && channel.type === ChannelType.GuildVoice) {
     const overwrite = channel.permissionOverwrites.cache.get(memberId);
     if (overwrite) {
-      // Remove only our temporary Connect grant; preserve any other permissions.
-      await channel.permissionOverwrites.edit(memberId, { Connect: null, ViewChannel: null }, { reason: "Temporary VC access ended" });
+      // Clear only the allow bits this temporary grant created; preserve explicit staff denies and unrelated permissions.
+      const changes: { Connect?: null; ViewChannel?: null } = {};
+      if (overwrite.allow.has(PermissionFlagsBits.Connect)) changes.Connect = null;
+      if (overwrite.allow.has(PermissionFlagsBits.ViewChannel)) changes.ViewChannel = null;
+      if (Object.keys(changes).length) await channel.permissionOverwrites.edit(memberId, changes, { reason: "Temporary VC access ended" });
       const updated = channel.permissionOverwrites.cache.get(memberId);
       if (updated && updated.allow.bitfield === 0n && updated.deny.bitfield === 0n) await updated.delete("Temporary VC access ended");
     }
