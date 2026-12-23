@@ -5,6 +5,13 @@ const db = new PrismaClient();
 const ACTIVE = "VC_ACCESS_ACTIVE";
 const DONE = "VC_ACCESS_ENDED";
 const CONNECT = PermissionFlagsBits.Connect;
+async function sendVoiceLog(guild: Guild, action: string, actorId: string, memberId: string, channelId: string) {
+  const channels = await guild.channels.fetch().catch(() => null);
+  const destination = channels ? [...channels.values()].find(channel => channel && channel.name === "server-logs" && channel.isTextBased() && "send" in channel) : null;
+  if (destination && destination.isTextBased() && "send" in destination) {
+    await destination.send({ content: "**Noise Bot · " + action.replaceAll("_", " ") + "**\\nActor: <@" + actorId + ">\\nMember: <@" + memberId + ">\\nVoice channel: <#" + channelId + ">", allowedMentions: { parse: [] } }).catch(error => console.error("Voice action log failed", error));
+  }
+}
 let busy = false;
 
 async function finish(guild: Guild, id: string, channelId: string, memberId: string, actorId: string) {
@@ -21,6 +28,7 @@ async function finish(guild: Guild, id: string, channelId: string, memberId: str
     if (member?.voice.channelId === channelId) await member.voice.disconnect("Temporary VC access ended");
   }
   await db.auditEvent.update({ where: { id }, data: { action: DONE } });
+  await sendVoiceLog(guild, "VC_ACCESS_ENDED", actorId, memberId, channelId);
 }
 
 export async function expireVcAccess(client: Client) {
@@ -75,5 +83,6 @@ export async function handleVcAccess(i: ChatInputCommandInteraction, client: Cli
   const lease = await db.auditEvent.create({ data: { guildId: guild.id, actorId: i.user.id, targetId: member.id, action: ACTIVE, metadata: { channelId: vc.id, expiresAt } as Prisma.InputJsonObject } });
   try { await vc.permissionOverwrites.edit(member.id, { Connect: true, ViewChannel: true }, { reason: "Temporary VC access" }); }
   catch (e) { await db.auditEvent.update({ where: { id: lease.id }, data: { action: DONE } }); throw e; }
+  await sendVoiceLog(guild, "VC_ACCESS_GRANTED", i.user.id, member.id, vc.id);
   await i.editReply({ content: `Granted <@${member.id}> access to <#${vc.id}> until <t:${Math.floor(expiresAt / 1000)}:R>.`, allowedMentions: { parse: [] } });
 }
