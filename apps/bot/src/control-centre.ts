@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, ModalBuilder, PermissionFlagsBits, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild, type Interaction, type ModalSubmitInteraction, type StringSelectMenuInteraction } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, ModalBuilder, PermissionFlagsBits, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild, type Interaction, type ModalSubmitInteraction, type StringSelectMenuInteraction, type TextChannel } from "discord.js";
 import { Prisma, type PrismaClient } from "@prisma/client";
 
 const staff = [PermissionFlagsBits.Administrator,PermissionFlagsBits.ManageGuild,PermissionFlagsBits.ManageChannels,PermissionFlagsBits.ManageMessages,PermissionFlagsBits.ModerateMembers,PermissionFlagsBits.BanMembers,PermissionFlagsBits.KickMembers,PermissionFlagsBits.MoveMembers];
@@ -13,7 +13,7 @@ async function audit(db:PrismaClient,guildId:string,actorId:string,action:string
 export async function ensureControlCentre(guild:Guild,db:PrismaClient) {
  const bot=await guild.members.fetchMe();
  if(!bot.permissions.has(PermissionFlagsBits.ManageChannels)){console.warn("Cannot create #bot-control: missing Manage Channels",guild.id);return;}
- let channel=guild.channels.cache.find(c=>c.type===ChannelType.GuildText&&c.name==="bot-control");
+ let channel=guild.channels.cache.find((c): c is TextChannel => c.type===ChannelType.GuildText&&c.name==="bot-control") ?? null;
  if(!channel) channel=await guild.channels.create({name:"bot-control",type:ChannelType.GuildText,topic:"Noise Bot controls. Use the menus; no slash commands required.",permissionOverwrites:[
   {id:guild.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.ReadMessageHistory],deny:[PermissionFlagsBits.SendMessages]},
   {id:bot.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory]}
