@@ -575,7 +575,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const roleIds = new Set(actor?.roles.cache.keys() ?? []);
     const kingAdmin = roleIds.has(KING_ADMIN_ROLE_ID);
     const staffMod = kingAdmin || [...STAFF_MOD_ROLE_IDS].some(id => roleIds.has(id));
-    const kingOnlyCommands = new Set(["automod","badwords","welcome","announce","create-channel","create-role","tempvoice","role","schedule-post","community","duty-panel","role-panel","self-role"]);
+    const kingOnlyCommands = new Set(["automod","badwords","welcome","announce","create-channel","create-role","tempvoice","role","schedule-post","community","duty-panel","role-panel"]);
     const staffCommands = new Set(["voice-disconnect","vc-access","timeout","kick","ban","unban","untimeout","tempban","purge-user","lockdown","unlockdown","warn","warnings","mod-note"]);
     if (kingOnlyCommands.has(interaction.commandName) && !kingAdmin) {
       await interaction.reply({ content: "Only the King Admin role can use this server-management command.", ephemeral: true });
