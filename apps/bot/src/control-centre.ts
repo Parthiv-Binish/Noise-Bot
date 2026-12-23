@@ -11,7 +11,7 @@ const field = (id:string,label:string,placeholder:string,style:TextInputStyle=Te
 const modal = (id:string,title:string,rows:ActionRowBuilder<TextInputBuilder>[]) => new ModalBuilder().setCustomId("noise:submit:"+id).setTitle(title).addComponents(...rows);
 const v = (i:ModalSubmitInteraction,id:string) => i.fields.getTextInputValue(id).trim();
 function normalizeChannelName(value:string) {
- return value.normalize("NFKC").toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"");
+ return value.normalize("NFKC").toLocaleLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]/g,"");
 }
 function editDistance(a:string,b:string) {
  const row=Array.from({length:b.length+1},(_,i)=>i);
@@ -99,7 +99,7 @@ const forms:Record<string,ModalBuilder>={
  "schedule-create":modal("schedule-create","Schedule a message",[field("channel","Channel ID","Discord channel ID"),field("message","Message","Message to send",TextInputStyle.Paragraph,true,1800),field("sendAt","Send at (ISO or YYYY-MM-DD HH:mm)","2026-12-24 09:00"),field("repeat","Repeat minutes (optional)","1440",TextInputStyle.Short,false,8)]),
  "schedule-cancel":modal("schedule-cancel","Cancel scheduled message",[field("schedule","Scheduled message ID","ID from schedule list")]),
  announcement:modal("announcement","Send announcement",[field("channel","Channel ID","Announcements channel ID"),field("message","Announcement","Write announcement",TextInputStyle.Paragraph,true,1800)]),
- "welcome-config":modal("welcome-config","Configure welcome message",[field("channel","Channel ID","Welcome channel ID"),field("message","Welcome text","Welcome {user}!",TextInputStyle.Paragraph,true,1500)]),
+ "welcome-config":modal("welcome-config","Configure welcome rules",[field("message","Rules sent by DM","Enter the rules new members receive",TextInputStyle.Paragraph,true,1500)]),
  "daily-config":modal("daily-config","Configure daily greetings",[field("channel","Channel ID","Community channel ID"),field("morning","Morning time (HH:mm)","08:00"),field("evening","Evening time (HH:mm)","19:00"),field("enabled","Enabled (YES/NO)","YES")])
 };
 export async function handleControlCentre(i:Interaction,db:PrismaClient):Promise<boolean>{
