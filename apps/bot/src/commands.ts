@@ -49,7 +49,7 @@ export const commandDefinitions = [
     .addSubcommand(s => s.setName("add").setDescription("Add a server-specific blocked term.")
       .addStringOption(o => o.setName("word").setDescription("Word or phrase").setRequired(true).setMaxLength(80))
       .addStringOption(o => o.setName("language").setDescription("Language").addChoices(
-        {name:"English",value:"english"},{name:"Malayalam",value:"malayalam"},{name:"Manglish",value:"manglish"},{name:"Other",value:"custom"})))
+        {name:"English",value:"english"},{name:"Malayalam",value:"malayalam"},{name:"Manglish",value:"manglish"},{name:"Hindi / Hinglish",value:"hindi"},{name:"Tamil",value:"tamil"},{name:"Telugu",value:"telugu"},{name:"Other",value:"custom"})))
     .addSubcommand(s => s.setName("remove").setDescription("Remove a custom blocked term.")
       .addStringOption(o => o.setName("word").setDescription("Exact custom word or phrase").setRequired(true).setMaxLength(80)))
     .addSubcommand(s => s.setName("search").setDescription("Check whether a term is blocked.")
