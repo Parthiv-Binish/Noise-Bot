@@ -24,7 +24,8 @@ async function audit(db:PrismaClient,guildId:string,actorId:string,action:string
 export async function ensureControlCentre(guild:Guild,db:PrismaClient) {
  const bot=await guild.members.fetchMe();
  if(!bot.permissions.has(PermissionFlagsBits.ManageChannels)){console.warn("Cannot create #bot-control: missing Manage Channels",guild.id);return;}
- const allChannels=await guild.channels.fetch();\n let channel=allChannels.find((c): c is TextChannel => c?.type===ChannelType.GuildText&&normalizeChannelName(c.name)==="botcontrol") ?? null;
+ const allChannels=await guild.channels.fetch();
+ let channel=allChannels.find((c): c is TextChannel => c?.type===ChannelType.GuildText&&normalizeChannelName(c.name)==="botcontrol") ?? null;
  if(!channel) channel=await guild.channels.create({name:"bot-control",type:ChannelType.GuildText,topic:"Noise Bot controls. Use the menus; no slash commands required.",permissionOverwrites:[
   {id:guild.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.ReadMessageHistory],deny:[PermissionFlagsBits.SendMessages]},
   {id:bot.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory]}
