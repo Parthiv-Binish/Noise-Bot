@@ -1406,10 +1406,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const cases = await prisma.moderationCase.findMany({
           where: { guildId: guild.id, targetId: target.id, type: "WARN" },
           orderBy: { createdAt: "desc" },
-          take: 10
+          take: 50
         });
-        const rows = cases.map((entry) => `• #${entry.caseNumber} · <t:${Math.floor(entry.createdAt.getTime() / 1000)}:R> · ${entry.reason}`);
-        await interaction.reply({ content: rows.length ? `Recent warnings for <@${target.id}>:\n${rows.join("\n")}` : "No warnings found.", ephemeral: true });
+        const activeCases = cases.filter(entry => { const meta = entry.metadata as { expiresAt?: string } | null; return !meta?.expiresAt || new Date(meta.expiresAt).getTime() > Date.now(); }).slice(0, 10);
+        const rows = activeCases.map(entry => { const meta = entry.metadata as { expiresAt?: string } | null; const expiry = meta?.expiresAt ? " · expires <t:" + Math.floor(new Date(meta.expiresAt).getTime() / 1000) + ":R>" : ""; return "• #" + entry.caseNumber + " · <t:" + Math.floor(entry.createdAt.getTime() / 1000) + ":R>" + expiry + " · " + entry.reason; });
+        await interaction.reply({ content: rows.length ? "Active warnings for <@" + target.id + ">:\n" + rows.join("\n") : "No active warnings found.", ephemeral: true });
         return;
       }
       const eligibility = await canModerateTarget(guild.id, actorId, target.id);
@@ -1418,7 +1419,26 @@ client.on(Events.InteractionCreate, async (interaction) => {
         return;
       }
       const reason = interaction.options.getString("reason", true);
-      const entry = await recordCase(guild.id, target.id, actorId, "WARN", reason);
+      const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60_000);
+      const entry = await recordCase(guild.id, target.id, actorId, "WARN", reason, { expiresAt: expiresAt.toISOString(), expiryDays: 30 });
+      const settings = await prisma.guildSettings.findUnique({ where: { guildId: guild.id } });
+      const config = (settings?.automod ?? {}) as Record<string, unknown>;
+      let escalationMessage = "";
+      if (config.warningEscalationEnabled === true) {
+        const recent = await prisma.moderationCase.findMany({ where: { guildId: guild.id, targetId: target.id, type: "WARN", createdAt: { gte: new Date(Date.now() - 30 * 24 * 60 * 60_000) } }, orderBy: { createdAt: "desc" }, take: 50 });
+        const activeCount = recent.filter(item => { const meta = item.metadata as { expiresAt?: string } | null; return !meta?.expiresAt || new Date(meta.expiresAt).getTime() > Date.now(); }).length;
+        const threshold = Math.min(10, Math.max(2, Number(config.warningThreshold) || 3));
+        const timeoutMinutes = Math.min(1440, Math.max(1, Number(config.warningTimeoutMinutes) || 10));
+        if (activeCount >= threshold) {
+          const member = await guild.members.fetch(target.id).catch(() => null);
+          if (member?.moderatable) {
+            await member.timeout(timeoutMinutes * 60_000, "Automatic escalation after " + activeCount + " active warnings in 30 days.");
+            const timeoutCase = await recordCase(guild.id, target.id, client.user?.id ?? "0", "AUTO_TIMEOUT", "Automatic escalation after " + activeCount + " active warnings.", { warningCount: activeCount, threshold, timeoutMinutes });
+            escalationMessage = " Automatic escalation applied: timeout for " + timeoutMinutes + " minute(s) · Case #" + timeoutCase.caseNumber + ".";
+            await sendBotActionLog(guild, "WARNING_ESCALATION", client.user?.id ?? "0", "Automatic timeout applied after " + activeCount + " active warnings.", target.id).catch(() => undefined);
+          } else { escalationMessage = " Escalation threshold reached, but the bot could not timeout this member because of permissions or role hierarchy."; }
+        }
+      }
       let dmSent = false;
       try {
         await target.send({
@@ -1440,7 +1460,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         console.warn("Could not DM warning to member " + target.id + "; their DMs may be closed.", error);
       }
       await interaction.reply({
-        content: "Warning recorded for <@!" + target.id + "> · Case #" + entry.caseNumber + ". " + (dmSent ? "The member was notified by DM." : "The warning DM could not be delivered; the case is still recorded."),
+        content: "Warning recorded for <@!" + target.id + "> · Case #" + entry.caseNumber + ". " + (dmSent ? "The member was notified by DM." : "The warning DM could not be delivered; the case is still recorded.") + escalationMessage,
         ephemeral: true
       });
       return;
