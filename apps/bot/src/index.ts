@@ -120,8 +120,8 @@ async function createTicketTranscript(guild: import("discord.js").Guild, channel
   const transcript = "Noise Bot ticket transcript\nTicket: " + ticketId + "\nSubject: " + title + "\nChannel: " + channel.name + " (" + channel.id + ")\nMessages included: " + messages.length + "\n\n" + lines.join("\n");
   const file = new AttachmentBuilder(Buffer.from(transcript.slice(0, 180_000), "utf8"), { name: "ticket-" + ticketId + ".txt" });
   const allChannels = await guild.channels.fetch().catch(() => null);
-  const destination = allChannels ? allChannels.find(item => item && item.name === "server-logs" && item.isTextBased() && "send" in item) : null;
-  const target = destination && destination.isTextBased() && "send" in destination ? destination : channel;
+  const destination = allChannels ? allChannels.find((item): item is TextChannel => Boolean(item && item.type === ChannelType.GuildText && item.name === "server-logs")) : undefined;
+  const target: TextChannel = destination ?? channel;
   const posted = await target.send({ content: "**Ticket transcript archived** · " + title + " · <#" + channel.id + "> · " + messages.length + " messages.", files: [file], allowedMentions: { parse: [] } });
   return { messageId: posted.id, messageCount: messages.length, channelId: target.id };
 }
