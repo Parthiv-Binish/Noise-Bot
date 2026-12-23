@@ -2,6 +2,7 @@ import "dotenv/config";
 import { handleVcAccess, expireVcAccess } from "./vc-access.js";
 import { startDashboardControls } from "./dashboard-controls.js";
 import { ensureGuildSetup } from "./guild-setup.js";
+import { ensureControlCentre, handleControlCentre } from "./control-centre.js";
 import { createServer } from "node:http";
 import {
   ActionRowBuilder,
@@ -546,7 +547,10 @@ client.once(Events.ClientReady, async (readyClient) => {
   } catch (error) {
     console.error("Moderation database connection failed; moderation persistence is unavailable.", error);
   }
-  for (const guild of readyClient.guilds.cache.values()) { await ensureGuildSetup(guild, prisma).catch(error => console.error("Automatic server setup failed", guild.id, error)); }
+  for (const guild of readyClient.guilds.cache.values()) {
+    await ensureGuildSetup(guild, prisma).catch(error => console.error("Automatic server setup failed", guild.id, error));
+    await ensureControlCentre(guild, prisma).catch(error => console.error("Control centre setup failed", guild.id, error));
+  }
   await updateWorkerHeartbeats();
   setInterval(() => { void expireVcAccess(client).catch((error) => console.error("VC expiry tick failed", error)); void dispatchScheduledMessages().catch((error) => console.error("Scheduler tick failed", error)); void dispatchDailyCommunityMessages().catch((error) => console.error("Community scheduler tick failed", error)); void dispatchGiveaways().catch((error) => console.error("Giveaway scheduler tick failed", error)); void dispatchScheduledActions().catch((error) => console.error("Scheduled moderation tick failed", error)); void updateWorkerHeartbeats().catch((error) => console.error("Worker heartbeat tick failed", error)); }, 30_000);
   try {
@@ -564,6 +568,7 @@ client.once(Events.ClientReady, async (readyClient) => {
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.inGuild() || !interaction.guild) return;
   const guild = interaction.guild;
+  if (await handleControlCentre(interaction, prisma).catch(error => { console.error("Control centre interaction failed", error); return false; })) return;
   if (interaction.isButton() && interaction.customId.startsWith("moderator-duty:")) {
     if (!hasPermission(interaction, PermissionFlagsBits.ModerateMembers)) {
       await interaction.reply({ content: "Only moderators with Moderate Members permission can change duty status.", ephemeral: true });
