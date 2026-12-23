@@ -664,7 +664,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await channel.permissionOverwrites.edit(ticket.creatorId, { SendMessages: false }).catch(() => undefined);
         await channel.setName(("closed-" + channel.name).slice(0, 100)).catch(() => undefined);
       }
-      await prisma.communityItem.update({ where: { id: ticket.id }, data: { status: "CLOSED", metadata: { ...((ticket.metadata ?? {}) as Record<string, unknown>), ...transcriptMeta } as Prisma.InputJsonValue } });
+      await prisma.communityItem.update({ where: { id: ticket.id }, data: { status: "CLOSED", metadata: { ...((ticket.metadata ?? {}) as Record<string, unknown>), ...transcriptMeta } as Prisma.InputJsonValue as Prisma.InputJsonValue } });
       await interaction.reply({ content: "Ticket closed. A transcript was archived for staff review.", ephemeral: true });
       await sendBotActionLog(guild, "TICKET_CLOSED", interaction.user.id, "Ticket closed: " + ticket.title, ticket.creatorId).catch(() => undefined);
     } catch (error) { console.error("Ticket close failed", error); if (!interaction.replied) await interaction.reply({ content: "Could not close this ticket.", ephemeral: true }).catch(() => undefined); }
@@ -733,7 +733,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           await channel.permissionOverwrites.edit(ticket.creatorId, { SendMessages: false }).catch(() => undefined);
           await channel.setName(("closed-" + channel.name).slice(0, 100)).catch(() => undefined);
         }
-        await prisma.communityItem.update({ where: { id: ticket.id }, data: { status: "CLOSED", metadata: { ...((ticket.metadata ?? {}) as Record<string, unknown>), ...transcriptMeta } } });
+        await prisma.communityItem.update({ where: { id: ticket.id }, data: { status: "CLOSED", metadata: { ...((ticket.metadata ?? {}) as Record<string, unknown>), ...transcriptMeta } as Prisma.InputJsonValue } });
         await interaction.reply("Ticket closed. A transcript was archived for staff review.");
         await sendBotActionLog(guild, "TICKET_CLOSED", interaction.user.id, "Ticket closed: " + ticket.title, ticket.creatorId).catch(() => undefined);
       }
