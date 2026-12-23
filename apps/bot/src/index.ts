@@ -632,19 +632,40 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
     return;
   }
+  if (interaction.isButton() && interaction.customId.startsWith("ticket-claim:")) {
+    const itemId = interaction.customId.slice("ticket-claim:".length);
+    try {
+      const ticket = await prisma.communityItem.findFirst({ where: { id: itemId, guildId: guild.id, kind: "TICKET", status: "OPEN" } });
+      if (!ticket || ticket.channelId !== interaction.channelId) { await interaction.reply({ content: "This ticket is closed or unavailable.", ephemeral: true }); return; }
+      const member = await guild.members.fetch(interaction.user.id);
+      const supportRoleId = process.env.TICKET_SUPPORT_ROLE_ID;
+      if (!member.permissions.has(PermissionFlagsBits.ManageChannels) && !(supportRoleId && member.roles.cache.has(supportRoleId))) { await interaction.reply({ content: "Only support staff can claim tickets.", ephemeral: true }); return; }
+      const metadata = (ticket.metadata ?? {}) as Record<string, unknown>;
+      const claimedBy = typeof metadata.claimedBy === "string" ? metadata.claimedBy : "";
+      if (claimedBy && claimedBy !== interaction.user.id) { await interaction.reply({ content: "This ticket is already claimed by <@" + claimedBy + ">.", ephemeral: true }); return; }
+      const nextClaim = claimedBy === interaction.user.id ? null : interaction.user.id;
+      await prisma.communityItem.update({ where: { id: ticket.id }, data: { metadata: { ...metadata, claimedBy: nextClaim, claimedAt: nextClaim ? new Date().toISOString() : null } } });
+      await sendBotActionLog(guild, nextClaim ? "TICKET_CLAIMED" : "TICKET_UNCLAIMED", interaction.user.id, (nextClaim ? "Ticket claimed: " : "Ticket unclaimed: ") + ticket.title, ticket.creatorId).catch(() => undefined);
+      await interaction.reply({ content: nextClaim ? "You have claimed this ticket." : "You released this ticket.", ephemeral: true });
+    } catch (error) { console.error("Ticket claim failed", error); if (!interaction.replied) await interaction.reply({ content: "Could not update ticket assignment.", ephemeral: true }).catch(() => undefined); }
+    return;
+  }
   if (interaction.isButton() && interaction.customId.startsWith("ticket-close:")) {
     const itemId = interaction.customId.slice("ticket-close:".length);
     try {
       const ticket = await prisma.communityItem.findFirst({ where: { id: itemId, guildId: guild.id, kind: "TICKET", status: "OPEN" } });
       if (!ticket || ticket.channelId !== interaction.channelId) { await interaction.reply({ content: "This ticket is already closed or unavailable.", ephemeral: true }); return; }
       if (ticket.creatorId !== interaction.user.id && !hasPermission(interaction, PermissionFlagsBits.ManageChannels)) { await interaction.reply({ content: "Only the ticket creator or a moderator can close this ticket.", ephemeral: true }); return; }
-      await prisma.communityItem.update({ where: { id: ticket.id }, data: { status: "CLOSED" } });
       const channel = await guild.channels.fetch(interaction.channelId);
+      let transcriptMeta: Record<string, unknown> = {};
       if (channel && channel.type === ChannelType.GuildText) {
+        const transcript = await createTicketTranscript(guild, channel, ticket.id, ticket.title).catch(error => { console.error("Ticket transcript export failed", error); return null; });
+        if (transcript) transcriptMeta = { transcriptMessageId: transcript.messageId, transcriptChannelId: transcript.channelId, transcriptMessageCount: transcript.messageCount, transcriptCreatedAt: new Date().toISOString() };
         await channel.permissionOverwrites.edit(ticket.creatorId, { SendMessages: false }).catch(() => undefined);
         await channel.setName(("closed-" + channel.name).slice(0, 100)).catch(() => undefined);
       }
-      await interaction.reply({ content: "Ticket closed. Staff can still review its history.", ephemeral: true });
+      await prisma.communityItem.update({ where: { id: ticket.id }, data: { status: "CLOSED", metadata: { ...((ticket.metadata ?? {}) as Record<string, unknown>), ...transcriptMeta } } });
+      await interaction.reply({ content: "Ticket closed. A transcript was archived for staff review.", ephemeral: true });
       await sendBotActionLog(guild, "TICKET_CLOSED", interaction.user.id, "Ticket closed: " + ticket.title, ticket.creatorId).catch(() => undefined);
     } catch (error) { console.error("Ticket close failed", error); if (!interaction.replied) await interaction.reply({ content: "Could not close this ticket.", ephemeral: true }).catch(() => undefined); }
     return;
@@ -695,7 +716,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         });
         try {
           const ticket = await prisma.communityItem.create({ data: { guildId: guild.id, kind: "TICKET", status: "OPEN", title: subject, content: details, creatorId: interaction.user.id, channelId: channel.id } });
-          const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("ticket-close:" + ticket.id).setLabel("Close ticket").setStyle(ButtonStyle.Danger));
+          const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("ticket-claim:" + ticket.id).setLabel("Claim ticket").setStyle(ButtonStyle.Primary), new ButtonBuilder().setCustomId("ticket-close:" + ticket.id).setLabel("Close ticket").setStyle(ButtonStyle.Danger));
           await channel.send({ content: "<@" + interaction.user.id + "> " + (supportRole ? "<@&" + supportRole.id + ">" : "Support team") + "\n**" + subject + "**\n" + details, components: [row], allowedMentions: { users: [interaction.user.id], roles: supportRole ? [supportRole.id] : [] } });
           await sendBotActionLog(guild, "TICKET_OPENED", interaction.user.id, "Ticket created: <#" + channel.id + "> · " + subject, interaction.user.id).catch(() => undefined);
           await interaction.editReply("Your private support ticket is ready: <#" + channel.id + ">.");
