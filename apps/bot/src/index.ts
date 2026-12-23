@@ -568,6 +568,24 @@ client.once(Events.ClientReady, async (readyClient) => {
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.inGuild() || !interaction.guild) return;
   const guild = interaction.guild;
+  const KING_ADMIN_ROLE_ID = "1000446645131034704";
+  const STAFF_MOD_ROLE_IDS = new Set(["1158651399173841006","1006777907051507743","1162415323207704627","1000644337069195264","1004038152471707688"]);
+  if (interaction.isChatInputCommand()) {
+    const actor = await guild.members.fetch(interaction.user.id).catch(() => null);
+    const roleIds = new Set(actor?.roles.cache.keys() ?? []);
+    const kingAdmin = roleIds.has(KING_ADMIN_ROLE_ID);
+    const staffMod = kingAdmin || [...STAFF_MOD_ROLE_IDS].some(id => roleIds.has(id));
+    const kingOnlyCommands = new Set(["automod","badwords","welcome","announce","create-channel","create-role","tempvoice","role","schedule-post","community"]);
+    const staffCommands = new Set(["voice-disconnect","vc-access","timeout","kick","ban","unban","untimeout","purge-user","lockdown","unlockdown"]);
+    if (kingOnlyCommands.has(interaction.commandName) && !kingAdmin) {
+      await interaction.reply({ content: "Only the King Admin role can use this server-management command.", ephemeral: true });
+      return;
+    }
+    if (staffCommands.has(interaction.commandName) && !staffMod) {
+      await interaction.reply({ content: "This command is restricted to Staff & Mods and King Admin.", ephemeral: true });
+      return;
+    }
+  }
   if (await handleControlCentre(interaction, prisma).catch(error => { console.error("Control centre interaction failed", error); return false; })) return;
   if (interaction.isButton() && interaction.customId.startsWith("moderator-duty:")) {
     if (!hasPermission(interaction, PermissionFlagsBits.ModerateMembers)) {
