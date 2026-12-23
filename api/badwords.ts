@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { neon } from "@neondatabase/serverless";
-import { getBuiltinWords } from "../apps/bot/src/profanity.js";
+import { getBuiltinBlockedWords } from "../apps/bot/src/badwords.js";
 import { requireDashboardAccess, sameOrigin } from "../lib/server/auth";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
