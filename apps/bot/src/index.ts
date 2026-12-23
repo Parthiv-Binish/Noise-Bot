@@ -106,7 +106,7 @@ async function sendBotActionLog(guild: import("discord.js").Guild, action: strin
   const channel = serverLog ?? await findModerationLogChannel(guild);
   if (!channel || !channel.isTextBased() || !("send" in channel)) return;
   const embed = new EmbedBuilder().setColor(0x5865F2).setTitle("Noise Bot · " + action.replaceAll("_", " ")).setDescription(details.slice(0, 4000)).addFields(
-    { name: "Performed by", value: actorId === client.user?.id ? "Noise Bot" : "<@!" + actorId + ">", inline: true },
+    { name: "Performed by", value: actorId === "system" ? "Discord event (actor not resolved)" : actorId === client.user?.id ? "Noise Bot" : "<@!" + actorId + ">", inline: true },
     ...(targetId ? [{ name: "Target", value: "<@!" + targetId + ">", inline: true }] : [])
   ).setTimestamp();
   await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
@@ -217,7 +217,7 @@ client.on(Events.GuildMemberAdd, async (member) => {
   try {
     const settings = await prisma.guildSettings.findUnique({ where: { guildId: member.guild.id } });
     const config = (settings?.automod ?? {}) as { welcomeEnabled?: boolean; welcomeRules?: string; antiRaid?: boolean; autoRoleId?: string };
-    await sendBotActionLog(member.guild, "MEMBER_JOINED", client.user?.id ?? "0", "New member joined: " + member.user.tag + " (" + member.id + ").", member.id).catch(() => undefined);
+    await sendBotActionLog(member.guild, "MEMBER_JOINED", "system", "New member joined: " + member.user.tag + " (" + member.id + ").", member.id).catch(() => undefined);
     const now = Date.now();
     const joins = (recentJoins.get(member.guild.id) ?? []).filter((time) => now - time < 30_000);
     joins.push(now);
@@ -249,22 +249,60 @@ client.on(Events.GuildMemberAdd, async (member) => {
 });
 
 client.on(Events.GuildMemberRemove, async (member) => {
-  await sendBotActionLog(member.guild, "MEMBER_LEFT", client.user?.id ?? "0", "Member left: " + member.user.tag + " (" + member.id + ").", member.id).catch((error) => console.error("Member leave log failed", error));
+  await sendBotActionLog(member.guild, "MEMBER_LEFT", "system", "Member left: " + member.user.tag + " (" + member.id + ").", member.id).catch((error) => console.error("Member leave log failed", error));
 });
 
+
+client.on(Events.ChannelCreate, channel => {
+  if (!("guild" in channel)) return;
+  void sendBotActionLog(channel.guild, "CHANNEL_CREATED", "system", "Channel created: " + channel.name + " (" + channel.id + ").").catch(() => undefined);
+});
+client.on(Events.ChannelDelete, channel => {
+  if (!("guild" in channel)) return;
+  void sendBotActionLog(channel.guild, "CHANNEL_DELETED", "system", "Channel deleted: " + channel.name + " (" + channel.id + ").").catch(() => undefined);
+});
+client.on(Events.ChannelUpdate, (_oldChannel, newChannel) => {
+  if (!("guild" in newChannel)) return;
+  void sendBotActionLog(newChannel.guild, "CHANNEL_UPDATED", "system", "Channel settings updated: " + newChannel.name + " (" + newChannel.id + ").").catch(() => undefined);
+});
+client.on(Events.GuildRoleCreate, role => {
+  void sendBotActionLog(role.guild, "ROLE_CREATED", "system", "Role created: " + role.name + " (" + role.id + ").").catch(() => undefined);
+});
+client.on(Events.GuildRoleDelete, role => {
+  void sendBotActionLog(role.guild, "ROLE_DELETED", "system", "Role deleted: " + role.name + " (" + role.id + ").").catch(() => undefined);
+});
+client.on(Events.GuildRoleUpdate, (_oldRole, newRole) => {
+  void sendBotActionLog(newRole.guild, "ROLE_UPDATED", "system", "Role updated: " + newRole.name + " (" + newRole.id + ").").catch(() => undefined);
+});
+client.on(Events.GuildBanAdd, ban => {
+  void sendBotActionLog(ban.guild, "MEMBER_BANNED", "system", "Discord ban event for " + ban.user.tag + " (" + ban.user.id + ").", ban.user.id).catch(() => undefined);
+});
+client.on(Events.GuildBanRemove, ban => {
+  void sendBotActionLog(ban.guild, "MEMBER_UNBANNED", "system", "Discord unban event for " + ban.user.tag + " (" + ban.user.id + ").", ban.user.id).catch(() => undefined);
+});
 client.on(Events.MessageDelete, async (message) => {
   if (!message.guild || message.author?.bot) return;
-  await sendBotActionLog(message.guild, "MESSAGE_DELETED", client.user?.id ?? "0", "Message deleted · Channel <#" + message.channelId + "> · Message ID " + message.id + ".", message.author?.id).catch(() => undefined);
+  await sendBotActionLog(message.guild, "MESSAGE_DELETED", "system", "Message deleted · Channel <#" + message.channelId + "> · Message ID " + message.id + ".", message.author?.id).catch(() => undefined);
 });
 
 client.on(Events.MessageUpdate, async (oldMessage, newMessage) => {
   if (!newMessage.guild || newMessage.author?.bot) return;
-  await sendBotActionLog(newMessage.guild, "MESSAGE_EDITED", client.user?.id ?? "0", "Message edited · Channel <#" + newMessage.channelId + "> · Message ID " + newMessage.id + ".", newMessage.author?.id).catch(() => undefined);
+  await sendBotActionLog(newMessage.guild, "MESSAGE_EDITED", "system", "Message edited · Channel <#" + newMessage.channelId + "> · Message ID " + newMessage.id + ".", newMessage.author?.id).catch(() => undefined);
 });
 
 
 client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
   try {
+    if (oldState.channelId !== newState.channelId) {
+      const member = newState.member ?? oldState.member;
+      const from = oldState.channelId ? "<#" + oldState.channelId + ">" : "not connected";
+      const to = newState.channelId ? "<#" + newState.channelId + ">" : "disconnected";
+      if (member) await sendBotActionLog(newState.guild, "VOICE_CHANNEL_CHANGED", "system", member.user.tag + " moved from " + from + " to " + to + ".", member.id).catch(() => undefined);
+    }
+    if (oldState.serverMute !== newState.serverMute || oldState.serverDeaf !== newState.serverDeaf) {
+      const member = newState.member ?? oldState.member;
+      if (member) await sendBotActionLog(newState.guild, "VOICE_STATE_UPDATED", "system", member.user.tag + " server mute=" + newState.serverMute + ", server deaf=" + newState.serverDeaf + ".", member.id).catch(() => undefined);
+    }
     if (newState.guild && newState.channelId && newState.channelId !== oldState.channelId) {
       const settings = await prisma.guildSettings.findUnique({ where: { guildId: newState.guild.id } });
       if (settings?.tempVoiceLobbyId && newState.channelId === settings.tempVoiceLobbyId) {
