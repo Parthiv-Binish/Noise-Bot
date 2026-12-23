@@ -20,7 +20,14 @@ jobs:
         run: npm run db:generate
       - name: Build bot
         run: npm run build:bot
+      - name: Validate Discord slash command option order
+        run: node scripts/validate-commands.mjs
       - name: Build dashboard
         run: npm run build:dashboard
       - name: Typecheck API routes
         run: npm run typecheck:api
+      - name: Enforce Vercel Hobby function limit
+        run: |
+          API_COUNT=$(find api -type f -name "*.ts" | wc -l)
+          echo "Vercel serverless functions: $API_COUNT / 12"
+          test "$API_COUNT" -le 12

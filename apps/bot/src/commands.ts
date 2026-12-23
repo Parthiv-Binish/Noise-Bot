@@ -135,8 +135,8 @@ export const commandDefinitions = [
       .addIntegerOption((o) => o.setName("day").setDescription("Birth day").setMinValue(1).setMaxValue(31).setRequired(true)))
     .addSubcommand((s) => s.setName("remove").setDescription("Remove your saved birthday."))
     .addSubcommand((s) => s.setName("wish").setDescription("Post a birthday wish for a member.")
-      .addChannelOption((o) => o.setName("channel").setDescription("Destination channel (default: current channel)").addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
-      .addUserOption((o) => o.setName("member").setDescription("Member to celebrate").setRequired(true))),
+      .addUserOption((o) => o.setName("member").setDescription("Member to celebrate").setRequired(true))
+      .addChannelOption((o) => o.setName("channel").setDescription("Destination channel (default: current channel)").addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))),
 
   new SlashCommandBuilder()
     .setName("ticket")

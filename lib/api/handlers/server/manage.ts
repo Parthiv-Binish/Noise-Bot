@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { discordConfig, handleMethod, requireDashboardAccess, sameOrigin } from "../../lib/server/auth";
+import { discordConfig, handleMethod, requireDashboardAccess, sameOrigin } from "../../../server/auth";
 
 const PERMISSIONS = {
   MANAGE_CHANNELS: 1n << 4n,

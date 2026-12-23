@@ -60,7 +60,7 @@ The staff category is private to the bot and roles with Administrator, Manage Se
 - `packages/database` — Prisma schema and versioned SQL migrations.
 - `scripts/migrate-and-start.mjs` — applies migrations before the worker starts.
 
-The bot must run as a persistent worker or VPS process. Do not deploy the Gateway worker as a serverless function.
+The bot must run as a persistent worker or VPS process. Do not deploy the Gateway worker as a serverless function. The dashboard API consolidates related routes into 11 Vercel functions to remain within the Hobby plan limit of 12; CI enforces this limit.
 
 ## Local setup
 

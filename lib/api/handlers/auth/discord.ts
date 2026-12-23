@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { appUrl, clearOAuthState, discordConfig, issueSession, newOAuthState, readOAuthState, setOAuthState } from "../../lib/server/auth";
+import { appUrl, clearOAuthState, discordConfig, issueSession, newOAuthState, readOAuthState, setOAuthState } from "../../../server/auth";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "GET") {
