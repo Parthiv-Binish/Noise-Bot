@@ -725,10 +725,16 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const ticket = await prisma.communityItem.findFirst({ where: { guildId: guild.id, channelId: interaction.channelId, kind: "TICKET", status: "OPEN" } });
         if (!ticket) { await interaction.reply({ content: "This channel is not an open Noise ticket.", ephemeral: true }); return; }
         if (ticket.creatorId !== interaction.user.id && !hasPermission(interaction, PermissionFlagsBits.ManageChannels)) { await interaction.reply({ content: "Only the ticket creator or a moderator can close this ticket.", ephemeral: true }); return; }
-        await prisma.communityItem.update({ where: { id: ticket.id }, data: { status: "CLOSED" } });
         const channel = await guild.channels.fetch(interaction.channelId);
-        if (channel && channel.type === ChannelType.GuildText) { await channel.permissionOverwrites.edit(ticket.creatorId, { SendMessages: false }).catch(() => undefined); await channel.setName(("closed-" + channel.name).slice(0, 100)).catch(() => undefined); }
-        await interaction.reply("Ticket closed.");
+        let transcriptMeta: Record<string, unknown> = {};
+        if (channel && channel.type === ChannelType.GuildText) {
+          const transcript = await createTicketTranscript(guild, channel, ticket.id, ticket.title).catch(error => { console.error("Ticket transcript export failed", error); return null; });
+          if (transcript) transcriptMeta = { transcriptMessageId: transcript.messageId, transcriptChannelId: transcript.channelId, transcriptMessageCount: transcript.messageCount, transcriptCreatedAt: new Date().toISOString() };
+          await channel.permissionOverwrites.edit(ticket.creatorId, { SendMessages: false }).catch(() => undefined);
+          await channel.setName(("closed-" + channel.name).slice(0, 100)).catch(() => undefined);
+        }
+        await prisma.communityItem.update({ where: { id: ticket.id }, data: { status: "CLOSED", metadata: { ...((ticket.metadata ?? {}) as Record<string, unknown>), ...transcriptMeta } } });
+        await interaction.reply("Ticket closed. A transcript was archived for staff review.");
         await sendBotActionLog(guild, "TICKET_CLOSED", interaction.user.id, "Ticket closed: " + ticket.title, ticket.creatorId).catch(() => undefined);
       }
       return;
