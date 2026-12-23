@@ -970,8 +970,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const custom = await prisma.badWord.findMany({ where: { guildId: guild.id }, orderBy: { word: "asc" } });
       if (sub === "list") {
         const sections = [
-          "**Built-in multilingual terms (" + BUILTIN_BADWORD_COUNT + ")**\\n" + getBuiltinBlockedWords().join(", "),
-          "**Custom server terms (" + custom.length + ")**\\n" + (custom.map(entry => entry.word + " [" + entry.language + "]").join(", ") || "None")
+          "**Built-in multilingual terms (" + BUILTIN_BADWORD_COUNT + ")**\n" + getBuiltinBlockedWords().join(", "),
+          "**Custom server terms (" + custom.length + ")**\n" + (custom.map(entry => entry.word + " [" + entry.language + "]").join(", ") || "None")
         ];
         const pages: string[] = [];
         for (const section of sections) {
