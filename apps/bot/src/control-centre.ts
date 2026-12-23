@@ -128,7 +128,7 @@ export async function handleControlCentre(i:Interaction,db:PrismaClient):Promise
  if(i.isModalSubmit()&&i.customId.startsWith("noise:submit:")){
   const action=i.customId.slice("noise:submit:".length),g=i.guild!,uid=i.user.id,member=await g.members.fetch(uid);
   const staffActions=["warn","timeout","kick","ban","untimeout","disconnect-user","disconnect-channel","ticket-manage","community-manage","case-search"];
-  const kingAdminActions=["create-channel","create-voice","create-role","edit-channel","edit-role","delete-channel","delete-role","word-add","word-remove","automod-on","automod-off","schedule-create","schedule-cancel","announcement","welcome-config","daily-config"];
+  const kingAdminActions=["create-channel","create-voice","create-role","edit-channel","edit-role","delete-channel","delete-role","word-add","word-remove","automod-on","automod-off","automod-config","self-role-add","self-role-remove","role-panel","duty-panel","tempvoice-config","tempvoice-disable","schedule-create","schedule-cancel","announcement","welcome-config","daily-config"];
   if(staffActions.includes(action)&&!isStaff(i)){await reply(i,"This action is restricted to Staff & Mods and King Admin.");return true;}
   if(kingAdminActions.includes(action)&&!isKingAdmin(i)){await reply(i,"Only King Admin can manage channels, roles and AutoMod.");return true;}
   try{
