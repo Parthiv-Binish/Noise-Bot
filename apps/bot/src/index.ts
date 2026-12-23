@@ -1416,7 +1416,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (existing.some(row => ["pending", "active"].includes(String((row.metadata as {status?:string} | null)?.status)))) { await interaction.reply({ content: "A server lockdown is already active. Use /unlockdown to restore the saved permissions.", ephemeral: true }); return; }
       await interaction.deferReply({ ephemeral: true });
       const channels = await guild.channels.fetch();
-      const textChannels = [...channels.values()].filter(channel => channel && (channel.type === ChannelType.GuildText || channel.type === ChannelType.GuildAnnouncement));
+      if (!channels) throw new Error("Could not fetch server channels for lockdown.");
+      const textChannels = [...channels.values()].filter((channel): channel is TextChannel | import("discord.js").NewsChannel => channel.type === ChannelType.GuildText || channel.type === ChannelType.GuildAnnouncement);
       const snapshot = textChannels.map(channel => {
         const overwrite = channel.permissionOverwrites.cache.get(guild.id);
         const sendState = overwrite?.allow.has(PermissionFlagsBits.SendMessages) ? "allow" : overwrite?.deny.has(PermissionFlagsBits.SendMessages) ? "deny" : "inherit";
@@ -1427,7 +1428,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       try {
         for (const item of snapshot) {
           const channel = channels.get(item.channelId);
-          if (channel && (channel.type === ChannelType.GuildText || channel.type === ChannelType.GuildAnnouncement)) await channel.permissionOverwrites.edit(guild.id, { SendMessages: false }, reason);
+          if (channel && (channel.type === ChannelType.GuildText || channel.type === ChannelType.GuildAnnouncement)) await channel.permissionOverwrites.edit(guild.id, { SendMessages: false }, { reason });
         }
         await prisma.auditEvent.update({ where: { id: record.id }, data: { metadata: { status: "active", reason, snapshot, startedAt: new Date().toISOString() } } });
         await sendBotActionLog(guild, "SERVER_LOCKDOWN_STARTED", actorId, "Emergency lockdown enabled across " + snapshot.length + " text channels. Reason: " + reason).catch(() => undefined);
@@ -1437,7 +1438,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           const channel = channels.get(item.channelId);
           if (!channel || (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement)) continue;
           const value = item.sendState === "allow" ? true : item.sendState === "deny" ? false : null;
-          await channel.permissionOverwrites.edit(guild.id, { SendMessages: value }, "Rollback incomplete server lockdown").catch(() => undefined);
+          await channel.permissionOverwrites.edit(guild.id, { SendMessages: value }, { reason: "Rollback incomplete server lockdown" }).catch(() => undefined);
         }
         await prisma.auditEvent.update({ where: { id: record.id }, data: { metadata: { status: "failed", reason, snapshot } } });
         throw error;
@@ -1453,12 +1454,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (!active) { await interaction.editReply("No active Noise Bot lockdown was found."); return; }
       const metadata = active.metadata as { status?: string; snapshot?: Array<{channelId:string;sendState:string}> };
       const channels = await guild.channels.fetch();
+      if (!channels) throw new Error("Could not fetch server channels to restore lockdown.");
       let restored = 0;
       for (const item of metadata.snapshot ?? []) {
         const channel = channels.get(item.channelId);
         if (!channel || (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement)) continue;
         const value = item.sendState === "allow" ? true : item.sendState === "deny" ? false : null;
-        await channel.permissionOverwrites.edit(guild.id, { SendMessages: value }, "Noise Bot lockdown ended");
+        await channel.permissionOverwrites.edit(guild.id, { SendMessages: value }, { reason: "Noise Bot lockdown ended" });
         const overwrite = channel.permissionOverwrites.cache.get(guild.id);
         if (overwrite && overwrite.allow.bitfield === 0n && overwrite.deny.bitfield === 0n) await overwrite.delete("Restore original lockdown permissions");
         restored++;
