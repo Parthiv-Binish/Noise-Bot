@@ -105,7 +105,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const restored = snapshot.automod && typeof snapshot.automod === "object" ? { ...(snapshot.automod as Record<string, unknown>) } : {};
       for (const key of ["workerHeartbeatAt", "setupComplete", "setupMessageIds", "communityLastSent", "birthdayLastSent"]) if (key in currentAutomod) restored[key] = currentAutomod[key];
       const validRoleIds = new Set(access.roles.filter((role: any) => role.id !== access.guildId && !role.managed).map((role: any) => role.id));
-      const selfRoleIds = Array.isArray(snapshot.selfRoleIds) ? [...new Set(snapshot.selfRoleIds.map(String))].filter((id: string) => ID.test(id) && validRoleIds.has(id)).slice(0, 50) : [];
+      const selfRoleIds = Array.isArray(snapshot.selfRoleIds) ? [...new Set<string>((snapshot.selfRoleIds as unknown[]).map(value => String(value)))].filter(id => ID.test(id) && validRoleIds.has(id)).slice(0, 50) : [];
       if (restored.autoRoleId && !validRoleIds.has(String(restored.autoRoleId))) restored.autoRoleId = "";
       const lobby = ID.test(String(snapshot.tempVoiceLobbyId ?? "")) ? String(snapshot.tempVoiceLobbyId) : null;
       const category = ID.test(String(snapshot.tempVoiceCategoryId ?? "")) ? String(snapshot.tempVoiceCategoryId) : null;
