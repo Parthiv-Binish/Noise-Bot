@@ -78,7 +78,10 @@ export function startDashboardControls(client: Client, db: PrismaClient) {
           if (channel?.type === ChannelType.GuildVoice) {
             const overwrite = channel.permissionOverwrites.cache.get(config.memberId);
             if (overwrite) {
-              await channel.permissionOverwrites.edit(config.memberId, { Connect: null, ViewChannel: null }, { reason: "Temporary dashboard voice access expired" });
+              const changes: { Connect?: null; ViewChannel?: null } = {};
+              if (overwrite.allow.has(PermissionFlagsBits.Connect)) changes.Connect = null;
+              if (overwrite.allow.has(PermissionFlagsBits.ViewChannel)) changes.ViewChannel = null;
+              if (Object.keys(changes).length) await channel.permissionOverwrites.edit(config.memberId, changes, { reason: "Temporary dashboard voice access expired" });
               const updated = channel.permissionOverwrites.cache.get(config.memberId);
               if (updated && updated.allow.bitfield === 0n && updated.deny.bitfield === 0n) await updated.delete("Temporary dashboard voice access expired");
             }
