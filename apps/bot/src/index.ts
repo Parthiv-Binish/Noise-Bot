@@ -374,6 +374,38 @@ async function dispatchScheduledMessages() {
     }
   }
 }
+
+let scheduledActionBusy = false;
+async function dispatchScheduledActions() {
+  if (scheduledActionBusy) return;
+  scheduledActionBusy = true;
+  try {
+    const due = await prisma.scheduledAction.findMany({
+      where: { status: { in: ["PENDING", "PROCESSING"] }, executeAt: { lte: new Date() } },
+      orderBy: { executeAt: "asc" }, take: 25
+    });
+    for (const job of due) {
+      await prisma.scheduledAction.update({ where: { id: job.id }, data: { status: "PROCESSING", attempts: { increment: 1 } } });
+      try {
+        const guild = await client.guilds.fetch(job.guildId);
+        if (job.kind !== "TEMP_UNBAN") throw new Error("Unsupported scheduled moderation action.");
+        const ban = await guild.bans.fetch(job.targetId).catch(() => null);
+        if (ban) await guild.members.unban(job.targetId, "Temporary ban duration expired.");
+        await prisma.scheduledAction.update({ where: { id: job.id }, data: { status: "COMPLETED", completedAt: new Date(), lastError: null } });
+        await recordCase(guild.id, job.targetId, client.user?.id ?? "0", "TEMP_UNBAN", "Temporary ban duration expired.", { scheduledActionId: job.id, banExisted: Boolean(ban) }).catch(error => console.error("Temporary unban case logging failed", error));
+        await sendBotActionLog(guild, "TEMP_BAN_EXPIRED", client.user?.id ?? "0", "Temporary ban expired for user " + job.targetId + ".", job.targetId).catch(() => undefined);
+      } catch (error) {
+        const attempts = job.attempts + 1;
+        const message = error instanceof Error ? error.message : "Scheduled moderation action failed.";
+        const terminal = attempts >= 10;
+        const delay = Math.min(6 * 60 * 60_000, 30_000 * (2 ** Math.min(attempts, 10)));
+        await prisma.scheduledAction.update({ where: { id: job.id }, data: { status: terminal ? "FAILED" : "PENDING", executeAt: terminal ? job.executeAt : new Date(Date.now() + delay), lastError: message.slice(0, 1000) } }).catch(updateError => console.error("Scheduled action retry update failed", job.id, updateError));
+        console.error("Scheduled moderation action failed", job.id, message);
+      }
+    }
+  } catch (error) { console.error("Scheduled moderation worker failed", error); }
+  finally { scheduledActionBusy = false; }
+}
 async function dispatchGiveaways() {
   const open = await prisma.communityItem.findMany({ where: { kind: "GIVEAWAY", status: "OPEN" }, take: 50 });
   for (const giveaway of open) {
@@ -418,7 +450,7 @@ client.once(Events.ClientReady, async (readyClient) => {
     console.error("Moderation database connection failed; moderation persistence is unavailable.", error);
   }
   for (const guild of readyClient.guilds.cache.values()) { await ensureGuildSetup(guild, prisma).catch(error => console.error("Automatic server setup failed", guild.id, error)); }
-  setInterval(() => { void expireVcAccess(client).catch((error) => console.error("VC expiry tick failed", error)); void dispatchScheduledMessages().catch((error) => console.error("Scheduler tick failed", error)); void dispatchDailyCommunityMessages().catch((error) => console.error("Community scheduler tick failed", error)); void dispatchGiveaways().catch((error) => console.error("Giveaway scheduler tick failed", error)); }, 30_000);
+  setInterval(() => { void expireVcAccess(client).catch((error) => console.error("VC expiry tick failed", error)); void dispatchScheduledMessages().catch((error) => console.error("Scheduler tick failed", error)); void dispatchDailyCommunityMessages().catch((error) => console.error("Community scheduler tick failed", error)); void dispatchGiveaways().catch((error) => console.error("Giveaway scheduler tick failed", error)); void dispatchScheduledActions().catch((error) => console.error("Scheduled moderation tick failed", error)); }, 30_000);
   try {
     const configuredGuildId = process.env.DISCORD_GUILD_ID;
     const singleGuildId = readyClient.guilds.cache.size === 1 ? readyClient.guilds.cache.first()?.id : undefined;
