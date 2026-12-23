@@ -704,6 +704,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const details = interaction.options.getString("details", true).trim();
         const supportRoleId = process.env.TICKET_SUPPORT_ROLE_ID;
         const supportRole = supportRoleId ? await guild.roles.fetch(supportRoleId).catch(() => null) : null;
+        const allRoles = await guild.roles.fetch();
+        const staffRoles = [...allRoles.values()].filter(role => !role.managed && role.id !== guild.id && (role.permissions.has(PermissionFlagsBits.Administrator) || role.permissions.has(PermissionFlagsBits.ManageGuild) || role.permissions.has(PermissionFlagsBits.ManageChannels) || role.permissions.has(PermissionFlagsBits.ModerateMembers) || role.permissions.has(PermissionFlagsBits.ManageMessages) || role.permissions.has(PermissionFlagsBits.BanMembers) || role.permissions.has(PermissionFlagsBits.KickMembers)));
+        const staffRoleIds = new Set(staffRoles.map(role => role.id));
+        if (supportRole) staffRoleIds.add(supportRole.id);
         const safeName = subject.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 35) || "support";
         const channel = await guild.channels.create({
           name: "ticket-" + safeName, type: ChannelType.GuildText,
@@ -711,7 +715,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
             { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
             { id: interaction.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles] },
             { id: client.user!.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageChannels] },
-            ...(supportRole ? [{ id: supportRole.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }] : [])
+            ...[...staffRoleIds].map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }))
           ], reason: "Support ticket opened by " + interaction.user.tag
         });
         try {
