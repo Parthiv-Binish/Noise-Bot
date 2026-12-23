@@ -27,7 +27,7 @@
 - Welcome rules DMs and configurable automatic join role.
 - Daily greetings and birthday wishes with India-time defaults.
 - Appreciation messages, announcements and persistent one-time/recurring scheduled posts.
-- Private tickets, suggestions, reports, polls, appeals, giveaways, moderator notes, XP and leaderboards.
+- Private tickets with staff claim/unclaim and text transcript export to private server logs, suggestions, reports, polls, appeals, giveaways, moderator notes, XP and leaderboards.
 - Self-service roles, interactive role panels and moderator duty panels.
 
 ### Dashboard and operations
@@ -48,7 +48,7 @@
 - Anti-raid currently alerts on join bursts; it does not automatically quarantine or mass-ban members. Use the reversible moderator-triggered `/lockdown` control.
 - AutoMod rate windows are in-memory and reset on worker restart; persistent moderation cases remain in PostgreSQL.
 - Discord message send and database acknowledgement cannot be atomic. Scheduled delivery uses claim/retry recovery and is at-least-once in the crash-after-send edge case.
-- Ticket transcript export and automatic quarantine/raid lockdown are not yet implemented. Analytics are operational counts and daily trends, not a full historical BI suite.
+- Automatic quarantine/raid lockdown is not enabled; join-burst detection alerts staff, who can run the reversible `/lockdown` command. Analytics are operational counts and daily trends, not a full historical BI suite.
 - Render Free is not an always-on production worker. A sleeping worker cannot process real-time Discord events.
 
 All destructive actions must remain permission-checked, bounded where applicable, confirmed and audited.
