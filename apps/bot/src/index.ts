@@ -205,11 +205,12 @@ client.on(Events.MessageCreate, async (message) => {
       repeatMessage?: boolean; maxRepeats?: number; mentionSpam?: boolean; maxMentions?: number;
     };
     if (!config.enabled) return;
+    if (message.member?.permissions.has(PermissionFlagsBits.Administrator) || message.member?.permissions.has(PermissionFlagsBits.ManageMessages)) return;
     const content = message.content.toLowerCase();
     const customWords = await getCustomBlockedWords(message.guild.id);
     const blockedTerm = findBlockedTerm(message.content, [...(config.bannedWords ?? []), ...customWords]);
     const banned = blockedTerm !== null;
-    const link = config.blockLinks === true && /https?:\/\/|discord\.gg\//i.test(message.content);
+    const link = config.blockLinks === true && /https?:\/\/|www\.|discord\.gg\/|discord\.com\/invite\//i.test(message.content);
     const mentionSpam = config.mentionSpam === true && (message.mentions.users.size + message.mentions.roles.size) > Math.max(3, config.maxMentions ?? 5);
     const key = message.guild.id + ":" + message.author.id;
     const now = Date.now();
@@ -217,6 +218,7 @@ client.on(Events.MessageCreate, async (message) => {
     const history = (spamWindows.get(key) ?? []).filter((time) => now - time < windowMs);
     history.push(now);
     spamWindows.set(key, history);
+    if (spamWindows.size > 10_000) { for (const [entryKey, times] of spamWindows) if (!times.length || now - times[times.length - 1] > 60_000) spamWindows.delete(entryKey); }
     const spam = config.antiSpam === true && history.length > Math.max(2, config.maxMessages ?? 5);
     const normalized = content.replace(/\s+/g, " ").trim();
     const previous = repeatedMessages.get(key);
