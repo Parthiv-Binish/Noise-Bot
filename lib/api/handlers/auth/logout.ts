@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { clearSession, handleMethod, sameOrigin } from "../../lib/server/auth";
+import { clearSession, handleMethod, sameOrigin } from "../../../server/auth";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!handleMethod(req, res, "POST")) return;

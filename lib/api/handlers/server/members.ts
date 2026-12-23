@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { discordConfig, handleMethod, requireDashboardAccess } from "../../lib/server/auth";
+import { discordConfig, handleMethod, requireDashboardAccess } from "../../../server/auth";
 
 const ID = /^\d{17,20}$/;
 

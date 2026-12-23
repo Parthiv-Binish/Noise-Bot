@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { neon } from "@neondatabase/serverless";
-import { discordConfig, handleMethod, requireDashboardAccess, sameOrigin } from "../../lib/server/auth";
+import { discordConfig, handleMethod, requireDashboardAccess, sameOrigin } from "../../../server/auth";
 
 const ID = /^\d{17,20}$/;
 const sqlClient = () => {
