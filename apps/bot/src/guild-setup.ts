@@ -10,7 +10,7 @@ const publicSpecs = [
   { name: "support", topic: "Use /ticket open to create a private support ticket.", readOnly: false }
 ] as const;
 
-const normalizeName = (value: string) => value.normalize("NFKC").toLocaleLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+const normalizeName = (value: string) => value.normalize("NFKC").toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
 
 const utility: Record<string, string> = {
   welcome: "👋 **Welcome to the server!**\n\nStart with <#RULES>, check announcements, and introduce yourself in the community. Need help? Use `/ticket open`. Have fun and treat everyone with respect.",
