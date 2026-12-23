@@ -644,7 +644,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const claimedBy = typeof metadata.claimedBy === "string" ? metadata.claimedBy : "";
       if (claimedBy && claimedBy !== interaction.user.id) { await interaction.reply({ content: "This ticket is already claimed by <@" + claimedBy + ">.", ephemeral: true }); return; }
       const nextClaim = claimedBy === interaction.user.id ? null : interaction.user.id;
-      await prisma.communityItem.update({ where: { id: ticket.id }, data: { metadata: { ...metadata, claimedBy: nextClaim, claimedAt: nextClaim ? new Date().toISOString() : null } } });
+      await prisma.communityItem.update({ where: { id: ticket.id }, data: { metadata: { ...metadata, claimedBy: nextClaim, claimedAt: nextClaim ? new Date().toISOString() : null } as Prisma.InputJsonValue } });
       await sendBotActionLog(guild, nextClaim ? "TICKET_CLAIMED" : "TICKET_UNCLAIMED", interaction.user.id, (nextClaim ? "Ticket claimed: " : "Ticket unclaimed: ") + ticket.title, ticket.creatorId).catch(() => undefined);
       await interaction.reply({ content: nextClaim ? "You have claimed this ticket." : "You released this ticket.", ephemeral: true });
     } catch (error) { console.error("Ticket claim failed", error); if (!interaction.replied) await interaction.reply({ content: "Could not update ticket assignment.", ephemeral: true }).catch(() => undefined); }
@@ -664,7 +664,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await channel.permissionOverwrites.edit(ticket.creatorId, { SendMessages: false }).catch(() => undefined);
         await channel.setName(("closed-" + channel.name).slice(0, 100)).catch(() => undefined);
       }
-      await prisma.communityItem.update({ where: { id: ticket.id }, data: { status: "CLOSED", metadata: { ...((ticket.metadata ?? {}) as Record<string, unknown>), ...transcriptMeta } } });
+      await prisma.communityItem.update({ where: { id: ticket.id }, data: { status: "CLOSED", metadata: { ...((ticket.metadata ?? {}) as Record<string, unknown>), ...transcriptMeta } as Prisma.InputJsonValue } });
       await interaction.reply({ content: "Ticket closed. A transcript was archived for staff review.", ephemeral: true });
       await sendBotActionLog(guild, "TICKET_CLOSED", interaction.user.id, "Ticket closed: " + ticket.title, ticket.creatorId).catch(() => undefined);
     } catch (error) { console.error("Ticket close failed", error); if (!interaction.replied) await interaction.reply({ content: "Could not close this ticket.", ephemeral: true }).catch(() => undefined); }
