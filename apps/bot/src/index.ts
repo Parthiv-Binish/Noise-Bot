@@ -380,13 +380,9 @@ async function updateWorkerHeartbeats() {
   const heartbeat = new Date().toISOString();
   for (const guild of client.guilds.cache.values()) {
     try {
-      const current = await prisma.guildSettings.findUnique({ where: { guildId: guild.id } });
-      const config = { ...((current?.automod ?? {}) as Record<string, unknown>), workerHeartbeatAt: heartbeat };
-      await prisma.guildSettings.upsert({
-        where: { guildId: guild.id },
-        create: { guildId: guild.id, automod: JSON.parse(JSON.stringify(config)) as Prisma.InputJsonObject },
-        update: { automod: JSON.parse(JSON.stringify(config)) as Prisma.InputJsonObject }
-      });
+      await prisma.$executeRaw`INSERT INTO "GuildSettings" ("guildId", "automod", "updatedAt")
+        VALUES (${guild.id}, jsonb_build_object('workerHeartbeatAt', ${heartbeat}), NOW())
+        ON CONFLICT ("guildId") DO UPDATE SET "automod" = jsonb_set(COALESCE("GuildSettings"."automod", '{}'::jsonb), '{workerHeartbeatAt}', to_jsonb(${heartbeat}::text), true), "updatedAt" = NOW()`;
     } catch (error) { console.error("Worker heartbeat update failed for " + guild.id, error); }
   }
 }
