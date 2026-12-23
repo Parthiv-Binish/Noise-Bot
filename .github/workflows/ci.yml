@@ -20,6 +20,8 @@ jobs:
         run: npm run db:generate
       - name: Build bot
         run: npm run build:bot
+      - name: Validate Discord slash command option order
+        run: node scripts/validate-commands.mjs
       - name: Build dashboard
         run: npm run build:dashboard
       - name: Typecheck API routes
