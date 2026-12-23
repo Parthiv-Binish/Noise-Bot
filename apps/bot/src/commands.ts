@@ -13,6 +13,12 @@ export const commandDefinitions = [
     .addStringOption((o) => o.setName("reason").setDescription("Reason for the disconnect").setMaxLength(500)),
 
   new SlashCommandBuilder()
+    .setName("vc-join")
+    .setDescription("Get a temporary VC access role (maximum 3 members at a time)."),
+  new SlashCommandBuilder()
+    .setName("vc-leave")
+    .setDescription("Release your temporary VC access role and free a slot."),
+  new SlashCommandBuilder()
     .setName("vc-access")
     .setDescription("Manage temporary access to a private voice channel.")
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
