@@ -16,7 +16,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     const b = req.body ?? {};
     const kind = String(b.kind ?? "");
-    const allowed = ["voice_disconnect","voice_grant","greetings","welcome","birthday","spam","cleanup","quarantine","raid"];
+    const allowed = ["voice_disconnect","voice_grant","greetings","welcome"];
     if (!allowed.includes(kind)) return res.status(400).json({error:"Unsupported control."});
     const channelId = String(b.channelId ?? "");
     const memberId = String(b.memberId ?? "");
