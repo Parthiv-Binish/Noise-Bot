@@ -101,7 +101,9 @@ async function sendModerationLog(guild: import("discord.js").Guild, action: stri
 }
 
 async function sendBotActionLog(guild: import("discord.js").Guild, action: string, actorId: string, details: string, targetId?: string) {
-  const channel = await findModerationLogChannel(guild);
+  const allChannels = await guild.channels.fetch().catch(() => null);
+  const serverLog = allChannels ? [...allChannels.values()].find(item => item && item.name === "server-logs" && item.isTextBased() && "send" in item) : null;
+  const channel = serverLog ?? await findModerationLogChannel(guild);
   if (!channel || !channel.isTextBased() || !("send" in channel)) return;
   const embed = new EmbedBuilder().setColor(0x5865F2).setTitle("Noise Bot · " + action.replaceAll("_", " ")).setDescription(details.slice(0, 4000)).addFields(
     { name: "Performed by", value: actorId === client.user?.id ? "Noise Bot" : "<@!" + actorId + ">", inline: true },
@@ -312,11 +314,11 @@ async function dispatchDailyCommunityMessages() {
       if (!channel || !channel.isTextBased() || !("send" in channel)) continue;
       const sent = { ...(config.communityLastSent ?? {}) } as Record<string, string>;
       let changed = false;
-      if (clock === config.communityMorningTime && sent.morning !== today) {
+      if (clock >= String(config.communityMorningTime || "08:00") && sent.morning !== today) {
         await channel.send({ content: "☀️ **Good morning, everyone!**\n\nA fresh day, a fresh start. Stay positive, support one another, and make today a good one. Have an amazing day, community! ❤️", allowedMentions: { parse: [] } });
         sent.morning = today; changed = true;
       }
-      if (clock === config.communityEveningTime && sent.evening !== today) {
+      if (clock >= String(config.communityEveningTime || "19:00") && sent.evening !== today) {
         await channel.send({ content: "🌙 **Good evening, everyone!**\n\nHope your day went well. Take a moment to relax, appreciate the little wins, and keep spreading good vibes. Have a peaceful evening! ❤️", allowedMentions: { parse: [] } });
         sent.evening = today; changed = true;
       }
@@ -399,6 +401,7 @@ client.on(Events.GuildCreate, async (guild) => {
 
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Noise Bot online as ${readyClient.user.tag} · Application ID ${readyClient.application.id}`);
+  await sendBotActionLog(readyClient.guilds.cache.first()!, "BOT_ONLINE", readyClient.user.id, "Noise Bot connected and background workers are starting.").catch(() => undefined);
   console.log(`Connected guilds: ${readyClient.guilds.cache.map((guild) => `${guild.name} (${guild.id})`).join(", ") || "none"}`);
   try {
     await prisma.$connect();
