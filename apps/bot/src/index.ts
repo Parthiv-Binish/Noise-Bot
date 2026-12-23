@@ -24,7 +24,7 @@ if (!token) throw new Error("DISCORD_TOKEN is required");
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMembers,
+    ...(process.env.ENABLE_MEMBER_INTENT === "true" ? [GatewayIntentBits.GuildMembers] : []),
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.GuildVoiceStates,
     GatewayIntentBits.MessageContent
