@@ -96,7 +96,7 @@ export async function handleControlCentre(i:Interaction,db:PrismaClient):Promise
  }
  if(i.isModalSubmit()&&i.customId.startsWith("noise:submit:")){
   const action=i.customId.slice("noise:submit:".length),g=i.guild!,uid=i.user.id,member=await g.members.fetch(uid);
-  const staffActions=["warn","timeout","kick","ban","untimeout","disconnect-user","disconnect-channel","create-channel","create-voice","create-role","delete-channel","delete-role","word-add","word-remove","automod-on","automod-off"];
+  const staffActions=["warn","timeout","kick","ban","untimeout","disconnect-user","disconnect-channel","create-channel","create-voice","create-role","edit-channel","edit-role","delete-channel","delete-role","word-add","word-remove","automod-on","automod-off"];
   if(staffActions.includes(action)&&!isStaff(i)){await reply(i,"You do not have permission for this action.");return true;}
   try{
    if(action==="ticket"){
