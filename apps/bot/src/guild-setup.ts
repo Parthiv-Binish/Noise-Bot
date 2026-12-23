@@ -16,7 +16,10 @@ const utility: Record<string, string> = {
   announcements: "📢 **Official announcements**\n\nImportant server updates, events and community notices will be posted here. Enable channel notifications to stay informed.",
   "bot-commands": "🤖 **Noise Bot · Quick guide**\n\n**Members**\n• `/ping` — check bot response\n• `/ticket open` — open private support\n• `/suggest` — submit an idea\n• `/report` — privately report an issue\n• `/poll` — create a poll\n• `/appeal` — appeal a moderation case\n• `/birthday set` — save your birthday\n• `/leaderboard` — view community XP\n\n**Moderators**\n• `/warn`, `/warnings`, `/timeout`, `/kick`, `/ban`, `/tempban`, `/unban`\n• `/lockdown`, `/unlockdown` — emergency text-channel controls\n• `/purge-user` — preview and clean messages\n• `/voice-disconnect` — disconnect a member or clear a voice channel\n• `/vc-access invite` — temporary private voice access\n• `/automod status`, `/badwords list` — inspect filters\n\nUse the web dashboard for server settings, member tools, logs and community management.",
   community: "💬 **Community space**\n\nShare gaming moments, celebrate wins, help other members and keep the conversation friendly. Daily greetings and birthday wishes may appear here.",
-  support: "🎫 **Need assistance?**\n\nUse `/ticket open` to create a private support ticket. Only you and the support team can view your ticket."
+  support: "🎫 **Need assistance?**\n\nUse `/ticket open` to create a private support ticket. Only you and the support team can view your ticket.",
+  "mod-logs": "🛡️ **Moderation audit channel**\n\nWarnings, timeouts, kicks, bans, AutoMod actions, appeals and ticket events are recorded here. Message contents are not copied into moderation metadata.",
+  "server-logs": "⚙️ **Server activity and operations**\n\nChannel, role, member, voice, automation, scheduled-job and bot-worker events are recorded here for staff review.",
+  "bot-status": "📡 **Noise Bot status**\n\nWorker startup and operational notices appear here. The dashboard overview also displays the latest database heartbeat."
 };
 
 async function getOrCreateText(guild: Guild, name: string, parentId: string, topic: string, readOnly: boolean, botId: string) {
