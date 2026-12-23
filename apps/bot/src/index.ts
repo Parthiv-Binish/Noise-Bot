@@ -1372,6 +1372,86 @@ client.on(Events.InteractionCreate, async (interaction) => {
       return;
     }
 
+    if (interaction.commandName === "tempban") {
+      if (!hasPermission(interaction, PermissionFlagsBits.BanMembers)) { await interaction.reply({ content: "You need Ban Members permission.", ephemeral: true }); return; }
+      const target = interaction.options.getUser("member", true);
+      const reason = interaction.options.getString("reason", true);
+      const minutes = interaction.options.getInteger("minutes", true);
+      const eligibility = await canModerateTarget(guild.id, actorId, target.id);
+      if (!eligibility.allowed) { await interaction.reply({ content: eligibility.reason, ephemeral: true }); return; }
+      const member = await guild.members.fetch(target.id);
+      const botMember = await guild.members.fetchMe();
+      if (!member.bannable || !botMember.permissions.has(PermissionFlagsBits.BanMembers)) { await interaction.reply({ content: "I cannot ban this member. Check my Ban Members permission and role hierarchy.", ephemeral: true }); return; }
+      const executeAt = new Date(Date.now() + minutes * 60_000);
+      const job = await prisma.scheduledAction.create({ data: { guildId: guild.id, kind: "TEMP_UNBAN", targetId: target.id, actorId, executeAt, metadata: { reason, durationMinutes: minutes } } });
+      try { await member.ban({ reason: reason + " · Temporary ban for " + minutes + " minute(s)", deleteMessageSeconds: 0 }); }
+      catch (error) { await prisma.scheduledAction.update({ where: { id: job.id }, data: { status: "FAILED", lastError: error instanceof Error ? error.message : "Ban failed." } }); throw error; }
+      const entry = await recordCase(guild.id, target.id, actorId, "TEMP_BAN", reason, { durationMinutes: minutes, unbanAt: executeAt.toISOString(), scheduledActionId: job.id });
+      await sendBotActionLog(guild, "TEMP_BAN_CREATED", actorId, "Temporarily banned " + target.tag + " for " + minutes + " minute(s). Automatic unban scheduled.", target.id).catch(() => undefined);
+      await interaction.reply({ content: "Temporarily banned <@" + target.id + "> for " + minutes + " minute(s). Automatic unban is scheduled for <t:" + Math.floor(executeAt.getTime() / 1000) + ":F> · Case #" + entry.caseNumber + ".", ephemeral: true });
+      return;
+    }
+
+    if (interaction.commandName === "lockdown") {
+      if (!hasPermission(interaction, PermissionFlagsBits.ManageChannels)) { await interaction.reply({ content: "Manage Channels permission is required.", ephemeral: true }); return; }
+      const botMember = await guild.members.fetchMe();
+      if (!botMember.permissions.has(PermissionFlagsBits.ManageChannels)) { await interaction.reply({ content: "I need Manage Channels permission to lock text channels.", ephemeral: true }); return; }
+      const existing = await prisma.auditEvent.findMany({ where: { guildId: guild.id, action: "SERVER_LOCKDOWN_ACTIVE" }, orderBy: { createdAt: "desc" }, take: 10 });
+      if (existing.some(row => ["pending", "active"].includes(String((row.metadata as {status?:string} | null)?.status)))) { await interaction.reply({ content: "A server lockdown is already active. Use /unlockdown to restore the saved permissions.", ephemeral: true }); return; }
+      await interaction.deferReply({ ephemeral: true });
+      const channels = await guild.channels.fetch();
+      const textChannels = [...channels.values()].filter(channel => channel && (channel.type === ChannelType.GuildText || channel.type === ChannelType.GuildAnnouncement));
+      const snapshot = textChannels.map(channel => {
+        const overwrite = channel.permissionOverwrites.cache.get(guild.id);
+        const sendState = overwrite?.allow.has(PermissionFlagsBits.SendMessages) ? "allow" : overwrite?.deny.has(PermissionFlagsBits.SendMessages) ? "deny" : "inherit";
+        return { channelId: channel.id, sendState };
+      });
+      const reason = interaction.options.getString("reason")?.trim() || "Emergency server lockdown";
+      const record = await prisma.auditEvent.create({ data: { guildId: guild.id, actorId, action: "SERVER_LOCKDOWN_ACTIVE", metadata: { status: "pending", reason, snapshot } } });
+      try {
+        for (const item of snapshot) {
+          const channel = channels.get(item.channelId);
+          if (channel && (channel.type === ChannelType.GuildText || channel.type === ChannelType.GuildAnnouncement)) await channel.permissionOverwrites.edit(guild.id, { SendMessages: false }, reason);
+        }
+        await prisma.auditEvent.update({ where: { id: record.id }, data: { metadata: { status: "active", reason, snapshot, startedAt: new Date().toISOString() } } });
+        await sendBotActionLog(guild, "SERVER_LOCKDOWN_STARTED", actorId, "Emergency lockdown enabled across " + snapshot.length + " text channels. Reason: " + reason).catch(() => undefined);
+        await interaction.editReply("Server lockdown enabled. @everyone can no longer send messages in " + snapshot.length + " text channels. Use /unlockdown to restore previous permissions.");
+      } catch (error) {
+        for (const item of snapshot) {
+          const channel = channels.get(item.channelId);
+          if (!channel || (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement)) continue;
+          const value = item.sendState === "allow" ? true : item.sendState === "deny" ? false : null;
+          await channel.permissionOverwrites.edit(guild.id, { SendMessages: value }, "Rollback incomplete server lockdown").catch(() => undefined);
+        }
+        await prisma.auditEvent.update({ where: { id: record.id }, data: { metadata: { status: "failed", reason, snapshot } } });
+        throw error;
+      }
+      return;
+    }
+
+    if (interaction.commandName === "unlockdown") {
+      if (!hasPermission(interaction, PermissionFlagsBits.ManageChannels)) { await interaction.reply({ content: "Manage Channels permission is required.", ephemeral: true }); return; }
+      await interaction.deferReply({ ephemeral: true });
+      const records = await prisma.auditEvent.findMany({ where: { guildId: guild.id, action: "SERVER_LOCKDOWN_ACTIVE" }, orderBy: { createdAt: "desc" }, take: 20 });
+      const active = records.find(row => ["pending", "active"].includes(String((row.metadata as {status?:string} | null)?.status)));
+      if (!active) { await interaction.editReply("No active Noise Bot lockdown was found."); return; }
+      const metadata = active.metadata as { status?: string; snapshot?: Array<{channelId:string;sendState:string}> };
+      const channels = await guild.channels.fetch();
+      let restored = 0;
+      for (const item of metadata.snapshot ?? []) {
+        const channel = channels.get(item.channelId);
+        if (!channel || (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement)) continue;
+        const value = item.sendState === "allow" ? true : item.sendState === "deny" ? false : null;
+        await channel.permissionOverwrites.edit(guild.id, { SendMessages: value }, "Noise Bot lockdown ended");
+        const overwrite = channel.permissionOverwrites.cache.get(guild.id);
+        if (overwrite && overwrite.allow.bitfield === 0n && overwrite.deny.bitfield === 0n) await overwrite.delete("Restore original lockdown permissions");
+        restored++;
+      }
+      await prisma.auditEvent.update({ where: { id: active.id }, data: { action: "SERVER_LOCKDOWN_ENDED", metadata: { ...metadata, status: "ended", restored, endedAt: new Date().toISOString() } } });
+      await sendBotActionLog(guild, "SERVER_LOCKDOWN_ENDED", actorId, "Lockdown ended. Restored @everyone send-message permissions in " + restored + " text channels.").catch(() => undefined);
+      await interaction.editReply("Lockdown ended. Previous @everyone send-message permissions restored in " + restored + " channels.");
+      return;
+    }
     if (interaction.commandName === "unban") {
       if (!hasPermission(interaction, PermissionFlagsBits.BanMembers)) { await interaction.reply({ content: "You need Ban Members permission.", ephemeral: true }); return; }
       const userId = interaction.options.getString("user_id", true).trim();
