@@ -42,15 +42,15 @@ export async function ensureControlCentre(guild:Guild,db:PrismaClient) {
   {label:"Community",value:"community",description:"Polls, giveaways and community tools"},
   {label:"Moderation",value:"moderation",description:"Warn, timeout, kick, ban · Staff"},
   {label:"Voice controls",value:"voice",description:"Disconnect members or clear a voice channel · Staff"},
-  {label:"Server management",value:"server",description:"Create and delete channels and roles · Staff"},
-  {label:"AutoMod",value:"automod",description:"Enable filters and manage blocked words · Staff"},
+  {label:"Server management",value:"server",description:"Create and delete channels and roles · King Admin"},
+  {label:"AutoMod",value:"automod",description:"Enable filters and manage blocked words · King Admin"},
   {label:"Management",value:"management",description:"Tickets, reports, community items and cases · Staff"},{label:"Automation",value:"automation",description:"Scheduled posts, welcome and daily messages · King Admin"},{label:"Help",value:"help",description:"How to use the control centre"}
  ))]}):await channel.send({embeds:[embed],components:[new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder().setCustomId("noise:category").setPlaceholder("What would you like to do?").addOptions(
   {label:"Member tools",value:"member",description:"Tickets, suggestions and private reports"},
   {label:"Community",value:"community",description:"Polls, giveaways and community tools"},
   {label:"Moderation",value:"moderation",description:"Warn, timeout, kick, ban · Staff"},
   {label:"Voice controls",value:"voice",description:"Disconnect members or clear a voice channel · Staff"},
-  {label:"Server management",value:"server",description:"Create and delete channels and roles · Staff"},
+  {label:"Server management",value:"server",description:"Create and delete channels and roles · King Admin"},
   {label:"AutoMod",value:"automod",description:"Enable filters and manage blocked words · King Admin"},
   {label:"Management",value:"management",description:"Tickets, reports, community items and cases · Staff"},
   {label:"Automation",value:"automation",description:"Scheduled posts, welcome and daily messages · King Admin"},
