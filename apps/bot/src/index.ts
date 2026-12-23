@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { handleVcAccess, expireVcAccess } from "./vc-access.js";
+import { handleVcRoleJoin, handleVcRoleLeave, handleVcRoleVoiceState } from "./vc-role-access.js";
 import { startDashboardControls } from "./dashboard-controls.js";
 import { ensureGuildSetup } from "./guild-setup.js";
 import { ensureControlCentre, handleControlCentre } from "./control-centre.js";
@@ -338,6 +339,7 @@ client.on(Events.MessageUpdate, async (oldMessage, newMessage) => {
 
 
 client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
+  await handleVcRoleVoiceState(oldState, newState);
   try {
     if (oldState.channelId !== newState.channelId) {
       const member = newState.member ?? oldState.member;
@@ -834,6 +836,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await interaction.reply({ content: "**🏆 Server XP Leaderboard**\n" + (lines.join("\n") || "No XP earned yet. Chat to start climbing!"), ephemeral: false });
       return;
     }
+    if (interaction.commandName === "vc-join") { await handleVcRoleJoin(interaction); return; }
+    if (interaction.commandName === "vc-leave") { await handleVcRoleLeave(interaction); return; }
     if (interaction.commandName === "vc-access") { await handleVcAccess(interaction, client); return; }
     if (interaction.commandName === "community") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) {
