@@ -34,7 +34,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (req.method === "POST") {
-      const language = ["english", "malayalam", "manglish", "custom"].includes(String(body.language)) ? String(body.language) : "custom";
+      const language = ["english", "malayalam", "manglish", "hindi", "tamil", "telugu", "custom"].includes(String(body.language)) ? String(body.language) : "custom";
       const inserted = await sql`INSERT INTO "BadWord" ("id", "guildId", word, language, "createdBy")
         VALUES (${crypto.randomUUID()}, ${access.guildId}, ${word}, ${language}, ${access.session.userId})
         ON CONFLICT ("guildId", word) DO NOTHING RETURNING id, word, language, "createdAt"`;
