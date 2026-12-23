@@ -14,7 +14,7 @@ export function startDashboardControls(client: Client, db: PrismaClient) {
     if (busy || !client.isReady()) return;
     busy = true;
     try {
-      const jobs = await db.auditEvent.findMany({where:{action:"DASH_CONTROL"},orderBy:{createdAt:"asc"},take:100});
+      const jobs = await db.auditEvent.findMany({where:{action:"DASH_CONTROL"},orderBy:{createdAt:"asc"}});
       for (const job of jobs) {
         const c = job.metadata as unknown as Config;
         if (c.status || running.has(job.id)) continue;
