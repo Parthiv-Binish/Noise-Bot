@@ -5,6 +5,7 @@ import { ensureGuildSetup } from "./guild-setup.js";
 import { createServer } from "node:http";
 import {
   ActionRowBuilder,
+  AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
   ChannelType,
