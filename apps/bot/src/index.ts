@@ -759,12 +759,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const config = (current?.automod ?? {}) as Record<string, any>;
       if (sub === "setup-daily") {
         const channel = interaction.options.getChannel("channel", true);
-        const morning = interaction.options.getString("morning") ?? "08:00";
-        const evening = interaction.options.getString("evening") ?? "19:00";
-        const valid = (value: string) => /^([01]\\d|2[0-3]):[0-5]\\d$/.test(value);
-        if (!valid(morning) || !valid(evening) || morning === evening) {
-          await interaction.reply({ content: "Use two different 24-hour times, such as 08:00 and 19:00 (India time).", ephemeral: true }); return;
-        }
+        const morningInput = interaction.options.getString("morning") ?? "08:00";
+        const eveningInput = interaction.options.getString("evening") ?? "19:00";
+        const valid = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+        const morning = valid(morningInput) ? morningInput : "08:00";
+        let evening = valid(eveningInput) ? eveningInput : "19:00";
+        if (morning === evening) evening = morning === "08:00" ? "19:00" : "08:00";
         const next = { ...config, communityDailyEnabled: true, communityChannelId: channel.id, communityMorningTime: morning, communityEveningTime: evening };
         await prisma.guildSettings.upsert({ where: { guildId: guild.id }, create: { guildId: guild.id, automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject }, update: { automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject } });
         await interaction.reply({ content: "Daily greetings enabled in <#" + channel.id + "> at **" + morning + "** and **" + evening + "** India time. Birthday wishes will also be posted there when a saved birthday matches.", ephemeral: true }); return;
