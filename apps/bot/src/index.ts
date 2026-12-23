@@ -36,6 +36,12 @@ const client = new Client({
   ]
 });
 const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;
+const normalizeDiscordChannelName = (value: string) => value.normalize("NFKC").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+function channelNameDistance(a: string, b: string) {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { let previous = row[0]; row[0] = i; for (let j = 1; j <= b.length; j++) { const old = row[j]; row[j] = Math.min(row[j] + 1, row[j - 1] + 1, previous + (a[i - 1] === b[j - 1] ? 0 : 1)); previous = old; } }
+  return row[b.length];
+}
 
 async function recordCase(
   guildId: string,
@@ -1084,8 +1090,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (!name) { await interaction.reply({ content: "Invalid channel name.", ephemeral: true }); return; }
       await guild.channels.fetch();
       const normalizedName = (value: string) => value.normalize("NFKC").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
-      const existing = guild.channels.cache.find(channel => normalizedName(channel.name) === normalizedName(name));
+      const existing = guild.channels.cache.find(channel => normalizedDiscordChannelName(channel.name) === normalizedDiscordChannelName(name));
       if (existing) { await interaction.reply({ content: "A channel with this name already exists: <#" + existing.id + ">. No duplicate was created.", ephemeral: true }); return; }
+      const normalized = normalizedDiscordChannelName(name);
+      const similar = [...guild.channels.cache.values()].filter(channel => channel.type === type).map(channel => ({ channel, distance: channelNameDistance(normalized, normalizedDiscordChannelName(channel.name)) })).filter(item => item.distance <= Math.max(1, Math.floor(normalized.length * 0.22))).sort((a, b) => a.distance - b.distance)[0];
+      if (similar) { await interaction.reply({ content: "Possible typo or duplicate: <#" + similar.channel.id + "> is very similar to **" + similar.channel.name + "**. Check it before creating another channel.", ephemeral: true }); return; }
       const kind = interaction.options.getString("type", true);
       const type = kind === "voice" ? ChannelType.GuildVoice : kind === "announcement" ? ChannelType.GuildAnnouncement : kind === "category" ? ChannelType.GuildCategory : ChannelType.GuildText;
       const created = await guild.channels.create({ name, type });
