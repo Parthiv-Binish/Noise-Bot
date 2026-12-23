@@ -21,19 +21,52 @@ async function roleMemberCount(guild: Guild) {
 }
 
 export async function ensureVcAccessPanel(guild: Guild) {
-  const channel = await guild.channels.fetch(VC_ACCESS_PANEL_CHANNEL_ID).catch(() => null);
-  if (!channel?.isTextBased() || !("send" in channel)) {
-    console.error("VC access panel channel is missing or is not a text channel", VC_ACCESS_PANEL_CHANNEL_ID);
-    return;
+  console.log("Checking VC access panel destination", { guildId: guild.id, channelId: VC_ACCESS_PANEL_CHANNEL_ID });
+  const channel = await guild.channels.fetch(VC_ACCESS_PANEL_CHANNEL_ID).catch(error => {
+    console.error("VC access panel channel fetch failed", { guildId: guild.id, channelId: VC_ACCESS_PANEL_CHANNEL_ID, error });
+    return null;
+  });
+  if (!channel) {
+    console.error("VC access panel was not posted: configured channel was not found in this server", {
+      guildId: guild.id, channelId: VC_ACCESS_PANEL_CHANNEL_ID
+    });
+    return false;
   }
-  const recent = await channel.messages.fetch({ limit: 50 }).catch(() => null);
+  if (!channel.isTextBased() || !("send" in channel)) {
+    console.error("VC access panel was not posted: configured destination is not a sendable text channel", {
+      guildId: guild.id, channelId: channel.id, channelType: channel.type
+    });
+    return false;
+  }
+
+  const botMember = await guild.members.fetchMe();
+  const permissions = channel.permissionsFor(botMember);
+  const required = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
+  if (!permissions?.has(required)) {
+    console.error("VC access panel was not posted: bot is missing channel permissions", {
+      guildId: guild.id, channelId: channel.id,
+      canView: Boolean(permissions?.has(PermissionFlagsBits.ViewChannel)),
+      canSend: Boolean(permissions?.has(PermissionFlagsBits.SendMessages))
+    });
+    return false;
+  }
+
+  const recent = await channel.messages.fetch({ limit: 50 }).catch(error => {
+    console.warn("Could not inspect recent VC panel messages; will still attempt to post", {
+      guildId: guild.id, channelId: channel.id, error
+    });
+    return null;
+  });
   if (recent?.some(message => message.author.id === guild.client.user?.id &&
-    message.components.some(row => row.type === ComponentType.ActionRow && row.components.some(component => component.type === ComponentType.Button && component.customId === VC_ACCESS_BUTTON_ID)))) return;
+    message.components.some(row => row.type === ComponentType.ActionRow && row.components.some(component => component.type === ComponentType.Button && component.customId === VC_ACCESS_BUTTON_ID)))) {
+    console.log("VC access panel already exists", { guildId: guild.id, channelId: channel.id });
+    return true;
+  }
 
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setCustomId(VC_ACCESS_BUTTON_ID).setLabel("Get VC Access").setStyle(ButtonStyle.Success)
   );
-  await channel.send({
+  const posted = await channel.send({
     content: [
       "**Temporary Voice Channel Access**",
       "Press the button below to request access to the private voice channel.",
@@ -43,6 +76,8 @@ export async function ensureVcAccessPanel(guild: Guild) {
     ].join("\n"),
     components: [row]
   });
+  console.log("VC access panel posted successfully", { guildId: guild.id, channelId: channel.id, messageId: posted.id });
+  return true;
 }
 
 export async function handleVcRoleButton(interaction: ButtonInteraction) {
@@ -80,7 +115,6 @@ export async function handleVcRoleButton(interaction: ButtonInteraction) {
 }
 
 export async function handleVcRoleVoiceState(oldState: VoiceState, newState: VoiceState) {
-  // Only a real voice disconnect releases the role; moving between voice channels keeps it.
   if (!oldState.channelId || newState.channelId || oldState.channelId === newState.channelId) return;
   const member = newState.member ?? oldState.member;
   if (!member || member.user.bot || !member.roles.cache.has(VC_ACCESS_ROLE_ID)) return;
