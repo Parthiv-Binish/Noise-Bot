@@ -639,7 +639,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (!ticket || ticket.channelId !== interaction.channelId) { await interaction.reply({ content: "This ticket is closed or unavailable.", ephemeral: true }); return; }
       const member = await guild.members.fetch(interaction.user.id);
       const supportRoleId = process.env.TICKET_SUPPORT_ROLE_ID;
-      if (!member.permissions.has(PermissionFlagsBits.ManageChannels) && !(supportRoleId && member.roles.cache.has(supportRoleId))) { await interaction.reply({ content: "Only support staff can claim tickets.", ephemeral: true }); return; }
+      const staffCanClaim = [PermissionFlagsBits.ManageGuild, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageMessages, PermissionFlagsBits.ModerateMembers, PermissionFlagsBits.BanMembers, PermissionFlagsBits.KickMembers].some(permission => member.permissions.has(permission)) || Boolean(supportRoleId && member.roles.cache.has(supportRoleId));
+      if (!staffCanClaim) { await interaction.reply({ content: "Only support staff can claim tickets.", ephemeral: true }); return; }
       const metadata = (ticket.metadata ?? {}) as Record<string, unknown>;
       const claimedBy = typeof metadata.claimedBy === "string" ? metadata.claimedBy : "";
       if (claimedBy && claimedBy !== interaction.user.id) { await interaction.reply({ content: "This ticket is already claimed by <@" + claimedBy + ">.", ephemeral: true }); return; }
