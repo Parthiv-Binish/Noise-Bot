@@ -39,7 +39,7 @@ const utility: Record<string, string> = {
 };
 
 async function getOrCreateText(guild: Guild, name: string, parentId: string, topic: string, readOnly: boolean, botId: string) {
-  const existing = findExistingName(guild, name, ChannelType.GuildText);
+  const existing = findExistingName(guild, name, ChannelType.GuildText) as TextChannel | null;
   if (existing) return existing;
   return guild.channels.create({
     name, type: ChannelType.GuildText, parent: parentId, topic,
