@@ -1,5 +1,19 @@
 import { useEffect, useState } from "react";
 type WordRow = { id: string; word: string; language: string; createdAt: string };
+
+async function readJson(response: Response): Promise<any> {
+  const raw = await response.text();
+  let data: any;
+  try {
+    data = raw ? JSON.parse(raw) : {};
+  } catch {
+    const detail = raw.replace(/\\s+/g, " ").trim().slice(0, 180);
+    throw new Error(`Server returned a non-JSON response (${response.status}). ${detail || "The API route may be missing or unavailable."}`);
+  }
+  if (!response.ok) throw new Error(data.error || `Dictionary request failed (${response.status}).`);
+  return data;
+}
+
 export function BadWordsPanel() {
   const [builtins, setBuiltins] = useState<string[]>([]);
   const [custom, setCustom] = useState<WordRow[]>([]);
@@ -8,27 +22,42 @@ export function BadWordsPanel() {
   const [query, setQuery] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+
   async function load() {
-    const response = await fetch("/api/badwords", { credentials: "same-origin" });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Could not load the dictionary.");
-    setBuiltins(data.builtins || []); setCustom(data.custom || []);
+    const response = await fetch("/api/badwords", { credentials: "same-origin", headers: { Accept: "application/json" } });
+    const data = await readJson(response);
+    setBuiltins(Array.isArray(data.builtins) ? data.builtins : []);
+    setCustom(Array.isArray(data.custom) ? data.custom : []);
   }
-  useEffect(() => { void load().catch(error => setMessage(error.message)); }, []);
+
+  useEffect(() => { void load().catch(error => setMessage(error instanceof Error ? error.message : "Could not load the dictionary.")); }, []);
+
   async function mutate(method: "POST" | "DELETE", value: string) {
-    setBusy(true); setMessage("");
+    setBusy(true);
+    setMessage("");
     try {
-      const response = await fetch("/api/badwords", { method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ word: value, language }) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Dictionary update failed.");
-      setWord(""); await load(); setMessage(method === "POST" ? "Blocked term added." : "Custom term removed.");
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Dictionary update failed."); }
-    finally { setBusy(false); }
+      const response = await fetch("/api/badwords", {
+        method,
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ word: value, language })
+      });
+      await readJson(response);
+      setWord("");
+      await load();
+      setMessage(method === "POST" ? "Blocked term added." : "Custom term removed.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Dictionary update failed.");
+    } finally {
+      setBusy(false);
+    }
   }
+
   const normalized = query.trim().toLocaleLowerCase();
   const matches = (value: string) => !normalized || value.toLocaleLowerCase().includes(normalized);
   const customFiltered = custom.filter(item => matches(item.word));
   const builtinFiltered = builtins.filter(matches).slice(0, 100);
+
   return <section className="action-panel">
     <div className="section-head"><div><h2>Multilingual blocked-word dictionary</h2><p>Built-in language packs and server-specific terms. Built-in terms cannot be removed.</p></div></div>
     <div className="action-grid">
@@ -44,7 +73,7 @@ export function BadWordsPanel() {
       {!customFiltered.length && <tr><td colSpan={4}>No matching custom terms.</td></tr>}
     </tbody></table></div>
     <div className="section-head"><div><h2>Built-in terms ({builtins.length})</h2><p>English, Malayalam, Manglish, Hindi/Hinglish, Tamil and Telugu.</p></div></div>
-    <div className="role-checks">{builtinFiltered.map(value => <span key={value} className="type">{value}</span>)}{!builtinFiltered.length && <span className="muted-text">No matching built-in terms.</span>}</div>
-    {message && <div className={message.includes("failed") || message.includes("Could not") ? "error" : "action-success"}>{message}</div>}
+    <div className="role-checks">{builtinFiltered.map(value => <span key={value} className="type">{value}</span>)}{!builtinFiltered.length && <span className="muted-text">{builtins.length ? "No matching built-in terms." : "Built-in terms could not be loaded."}</span>}</div>
+    {message && <div className={/failed|could not|non-JSON|unavailable/i.test(message) ? "error" : "action-success"}>{message}</div>}
   </section>;
 }
