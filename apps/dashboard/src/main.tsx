@@ -223,7 +223,7 @@ function AutomationPanel({ channels, roles, mode }: { channels: Array<{id:string
       setAutomod(next);
     }
     setBusy(true); setMessage("");
-    try { await api("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-settings",automod:{...automod,bannedWords:words.split("\n").map(x=>x.trim()).filter(Boolean)},tempVoiceLobbyId:lobby||null,tempVoiceCategoryId:category||null,selfRoleIds})}); setMessage("Settings saved. The bot will apply them on the next event."); }
+    try { await api("/api/server/tools",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save-settings",automod:{...next,bannedWords:words.split("\n").map(x=>x.trim()).filter(Boolean)},tempVoiceLobbyId:lobby||null,tempVoiceCategoryId:category||null,selfRoleIds})}); setMessage("Settings saved. The bot will apply them on the next event."); }
     catch(e){setMessage(e instanceof Error?e.message:"Could not save settings.");} finally{setBusy(false);}
   }
   async function createSnapshot() {
