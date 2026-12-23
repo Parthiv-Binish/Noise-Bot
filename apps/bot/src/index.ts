@@ -1486,10 +1486,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
         if (activeCount >= threshold) {
           const member = await guild.members.fetch(target.id).catch(() => null);
           if (member?.moderatable) {
-            await member.timeout(timeoutMinutes * 60_000, "Automatic escalation after " + activeCount + " active warnings in 30 days.");
-            const timeoutCase = await recordCase(guild.id, target.id, client.user?.id ?? "0", "AUTO_TIMEOUT", "Automatic escalation after " + activeCount + " active warnings.", { warningCount: activeCount, threshold, timeoutMinutes });
-            escalationMessage = " Automatic escalation applied: timeout for " + timeoutMinutes + " minute(s) · Case #" + timeoutCase.caseNumber + ".";
-            await sendBotActionLog(guild, "WARNING_ESCALATION", client.user?.id ?? "0", "Automatic timeout applied after " + activeCount + " active warnings.", target.id).catch(() => undefined);
+            try {
+              await member.timeout(timeoutMinutes * 60_000, "Automatic escalation after " + activeCount + " active warnings in 30 days.");
+              const timeoutCase = await recordCase(guild.id, target.id, client.user?.id ?? "0", "AUTO_TIMEOUT", "Automatic escalation after " + activeCount + " active warnings.", { warningCount: activeCount, threshold, timeoutMinutes });
+              escalationMessage = " Automatic escalation applied: timeout for " + timeoutMinutes + " minute(s) · Case #" + timeoutCase.caseNumber + ".";
+              await sendBotActionLog(guild, "WARNING_ESCALATION", client.user?.id ?? "0", "Automatic timeout applied after " + activeCount + " active warnings.", target.id).catch(() => undefined);
+            } catch (error) {
+              escalationMessage = " Escalation threshold reached, but the timeout failed. Check bot permissions and role hierarchy.";
+              await sendBotActionLog(guild, "WARNING_ESCALATION_FAILED", client.user?.id ?? "0", error instanceof Error ? error.message : "Timeout failed.", target.id).catch(() => undefined);
+            }
           } else { escalationMessage = " Escalation threshold reached, but the bot could not timeout this member because of permissions or role hierarchy."; }
         }
       }
