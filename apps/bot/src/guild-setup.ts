@@ -61,6 +61,10 @@ export async function ensureGuildSetup(guild: Guild, db: PrismaClient) {
   for (const name of ["mod-logs", "server-logs", "bot-status"]) {
     let channel = guild.channels.cache.find(item => item.name === name && item.type === ChannelType.GuildText);
     if (!channel) channel = await guild.channels.create({ name, type: ChannelType.GuildText, parent: staffCategory.id });
+    else if (channel.parentId !== staffCategory.id) await channel.setParent(staffCategory.id, { lockPermissions: false, reason: "Place Noise Bot staff logs in the private staff category" });
+    await channel.permissionOverwrites.edit(guild.id, { ViewChannel: false }, { reason: "Keep Noise Bot staff logs private" });
+    await channel.permissionOverwrites.edit(botMember.id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true }, { reason: "Allow Noise Bot to write staff logs" });
+    for (const role of staffRoles) await channel.permissionOverwrites.edit(role.id, { ViewChannel: true, ReadMessageHistory: true }, { reason: "Allow moderation staff to view logs" });
     channelIds[name] = channel.id;
   }
   const settings = await db.guildSettings.findUnique({ where: { guildId: guild.id } });
