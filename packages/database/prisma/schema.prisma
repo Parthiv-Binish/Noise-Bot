@@ -119,3 +119,21 @@ model BadWord {
   @@unique([guildId, word])
   @@index([guildId, createdAt])
 }
+
+model ScheduledAction {
+  id          String   @id @default(cuid())
+  guildId     String
+  kind        String
+  targetId    String
+  actorId     String
+  executeAt   DateTime
+  status      String   @default("PENDING")
+  attempts    Int      @default(0)
+  lastError   String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  completedAt DateTime?
+
+  @@index([guildId, status, executeAt])
+  @@index([targetId, kind, status])
+}
