@@ -324,17 +324,25 @@ async function dispatchDailyCommunityMessages() {
       const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);
       const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
       const [hour, minute] = parts.split(":").map(Number);
+      const nowMinutes = hour * 60 + minute;
       const clock = String(hour).padStart(2, "0") + ":" + String(minute).padStart(2, "0");
       const channel = await guild.channels.fetch(config.communityChannelId).catch(() => null);
       if (!channel || !channel.isTextBased() || !("send" in channel)) continue;
       const sent = { ...(config.communityLastSent ?? {}) } as Record<string, string>;
       let changed = false;
+      const withinGrace = (time: string) => { const [h, m] = time.split(":").map(Number); const elapsed = nowMinutes - (h * 60 + m); return elapsed >= 0 && elapsed <= 60; };
       if (clock >= String(config.communityMorningTime || "08:00") && sent.morning !== today) {
-        await channel.send({ content: "☀️ **Good morning, everyone!**\n\nA fresh day, a fresh start. Stay positive, support one another, and make today a good one. Have an amazing day, community! ❤️", allowedMentions: { parse: [] } });
+        if (withinGrace(String(config.communityMorningTime || "08:00"))) {
+          await channel.send({ content: "☀️ **Good morning, everyone!**\n\nA fresh day, a fresh start. Stay positive, support one another, and make today a good one. Have an amazing day, community! ❤️", allowedMentions: { parse: [] } });
+          await sendBotActionLog(guild, "COMMUNITY_GREETING_SENT", client.user?.id ?? "0", "Morning greeting delivered to <#" + channel.id + ">").catch(() => undefined);
+        }
         sent.morning = today; changed = true;
       }
       if (clock >= String(config.communityEveningTime || "19:00") && sent.evening !== today) {
-        await channel.send({ content: "🌙 **Good evening, everyone!**\n\nHope your day went well. Take a moment to relax, appreciate the little wins, and keep spreading good vibes. Have a peaceful evening! ❤️", allowedMentions: { parse: [] } });
+        if (withinGrace(String(config.communityEveningTime || "19:00"))) {
+          await channel.send({ content: "🌙 **Good evening, everyone!**\n\nHope your day went well. Take a moment to relax, appreciate the little wins, and keep spreading good vibes. Have a peaceful evening! ❤️", allowedMentions: { parse: [] } });
+          await sendBotActionLog(guild, "COMMUNITY_GREETING_SENT", client.user?.id ?? "0", "Evening greeting delivered to <#" + channel.id + ">").catch(() => undefined);
+        }
         sent.evening = today; changed = true;
       }
       if (changed) {
@@ -347,6 +355,7 @@ async function dispatchDailyCommunityMessages() {
       for (const [userId, birthday] of Object.entries(birthdays)) {
         if (birthday !== month + "-" + day || birthdaySent[userId] === today) continue;
         await channel.send({ content: "🎂🎉 **Happy Birthday, <@" + userId + ">!**\n\nThe whole community wishes you happiness, good health, success, and an unforgettable year ahead. Have an amazing birthday! ❤️", allowedMentions: { users: [userId] } });
+        await sendBotActionLog(guild, "BIRTHDAY_MESSAGE_SENT", client.user?.id ?? "0", "Birthday wish posted for member " + userId + " in <#" + channel.id + ">.", userId).catch(() => undefined);
         birthdaySent[userId] = today;
         const next = { ...config, birthdayLastSent: birthdaySent };
         await prisma.guildSettings.update({ where: { guildId: guild.id }, data: { automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject } });
