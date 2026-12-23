@@ -10,13 +10,21 @@ const reply = async (i: ModalSubmitInteraction | StringSelectMenuInteraction, co
 const field = (id:string,label:string,placeholder:string,style:TextInputStyle=TextInputStyle.Short,required=true,max=500) => new ActionRowBuilder<TextInputBuilder>().addComponents(new TextInputBuilder().setCustomId(id).setLabel(label).setPlaceholder(placeholder).setStyle(style).setRequired(required).setMaxLength(max));
 const modal = (id:string,title:string,rows:ActionRowBuilder<TextInputBuilder>[]) => new ModalBuilder().setCustomId("noise:submit:"+id).setTitle(title).addComponents(...rows);
 const v = (i:ModalSubmitInteraction,id:string) => i.fields.getTextInputValue(id).trim();
+function normalizeChannelName(value:string) {
+ return value.normalize("NFKC").toLocaleLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]/g,"");
+}
+function editDistance(a:string,b:string) {
+ const row=Array.from({length:b.length+1},(_,i)=>i);
+ for(let i=1;i<=a.length;i++){let prev=row[0];row[0]=i;for(let j=1;j<=b.length;j++){const old=row[j];row[j]=Math.min(row[j]+1,row[j-1]+1,prev+(a[i-1]===b[j-1]?0:1));prev=old;}}
+ return row[b.length];
+}
 async function audit(db:PrismaClient,guildId:string,actorId:string,action:string,metadata:Record<string,unknown>,targetId?:string) {
  await db.auditEvent.create({data:{guildId,actorId,action,targetId,metadata:metadata as Prisma.InputJsonObject}});
 }
 export async function ensureControlCentre(guild:Guild,db:PrismaClient) {
  const bot=await guild.members.fetchMe();
  if(!bot.permissions.has(PermissionFlagsBits.ManageChannels)){console.warn("Cannot create #bot-control: missing Manage Channels",guild.id);return;}
- let channel=guild.channels.cache.find((c): c is TextChannel => c.type===ChannelType.GuildText&&c.name==="bot-control") ?? null;
+ const allChannels=await guild.channels.fetch();\n let channel=allChannels.find((c): c is TextChannel => c?.type===ChannelType.GuildText&&normalizeChannelName(c.name)==="botcontrol") ?? null;
  if(!channel) channel=await guild.channels.create({name:"bot-control",type:ChannelType.GuildText,topic:"Noise Bot controls. Use the menus; no slash commands required.",permissionOverwrites:[
   {id:guild.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.ReadMessageHistory],deny:[PermissionFlagsBits.SendMessages]},
   {id:bot.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory]}
@@ -26,10 +34,10 @@ export async function ensureControlCentre(guild:Guild,db:PrismaClient) {
  const ids={...((config.setupMessageIds??{}) as Record<string,string>)};
  const previous=ids["bot-control"]?await channel.messages.fetch(ids["bot-control"]).catch(()=>null):null;
  const embed=new EmbedBuilder().setColor(0x2878D0).setTitle("Noise Bot · Control Centre")
-  .setDescription("Choose an option below. No slash commands needed.\n\n**Members:** support tickets, suggestions, private reports, birthdays, polls and giveaways.\n**Staff:** moderation, voice disconnect, channel and role management, AutoMod and blocked words. Staff permissions are checked on every action.\n\nPrivate action results disappear after 30 seconds. This panel stays here.")
+  .setDescription("Choose an option below. No slash commands needed.\n\n**Members:** support tickets, suggestions, private reports, polls and giveaways.\n**Staff:** moderation, voice disconnect, channel and role management, AutoMod and blocked words. Staff permissions are checked on every action.\n\nPrivate action results disappear after 30 seconds. This panel stays here.")
   .setFooter({text:"Noise Bot · Staff actions are audit logged"});
  const message=previous?await previous.edit({embeds:[embed],components:[new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder().setCustomId("noise:category").setPlaceholder("What would you like to do?").addOptions(
-  {label:"Member tools",value:"member",description:"Tickets, suggestions, reports, birthdays"},
+  {label:"Member tools",value:"member",description:"Tickets, suggestions and private reports"},
   {label:"Community",value:"community",description:"Polls, giveaways and community tools"},
   {label:"Moderation",value:"moderation",description:"Warn, timeout, kick, ban · Staff"},
   {label:"Voice controls",value:"voice",description:"Disconnect members or clear a voice channel · Staff"},
@@ -118,11 +126,6 @@ export async function handleControlCentre(i:Interaction,db:PrismaClient):Promise
     const item=await db.communityItem.create({data:{guildId:g.id,kind:action==="report"?"REPORT":"SUGGESTION",status:"OPEN",title:action==="report"?"Member report":"Community suggestion",content:v(i,"details"),creatorId:uid,targetId:target||null,metadata:{source:"control-centre"}}});
     await audit(db,g.id,uid,action==="report"?"MEMBER_REPORT_SUBMITTED":"SUGGESTION_SUBMITTED",{itemId:item.id},target||undefined);await reply(i,action==="report"?"Your report was sent privately to moderators.":"Suggestion submitted. Thank you!");return true;
    }
-   if(action==="birthday"){
-    const m=/^(\d{2})-(\d{2})$/.exec(v(i,"date"));if(!m){await reply(i,"Use DD-MM, for example 24-08.");return true;}const day=+m[1],month=+m[2];if(month<1||month>12||day<1||day>new Date(2024,month,0).getDate()){await reply(i,"Invalid birthday date.");return true;}
-    const s=await db.guildSettings.findUnique({where:{guildId:g.id}}),cfg=(s?.automod??{}) as Record<string,unknown>,birthdays={...((cfg.memberBirthdays??{}) as Record<string,string>),[uid]:String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0")};
-    await db.guildSettings.upsert({where:{guildId:g.id},create:{guildId:g.id,automod:{...cfg,memberBirthdays:birthdays} as Prisma.InputJsonObject},update:{automod:{...cfg,memberBirthdays:birthdays} as Prisma.InputJsonObject}});await audit(db,g.id,uid,"BIRTHDAY_SAVED",{month,day});await reply(i,"Birthday saved. Only month and day are stored.");return true;
-   }
    if(action==="poll"){
     const opts=v(i,"options").split(",").map(x=>x.trim()).filter(Boolean);if(opts.length<2||opts.length>5||opts.some(x=>x.length>80)){await reply(i,"Enter 2–5 options separated by commas.");return true;}
     const question=v(i,"question"),item=await db.communityItem.create({data:{guildId:g.id,kind:"POLL",status:"OPEN",title:question,content:opts.join("\n"),creatorId:uid,channelId:i.channelId,metadata:{options:opts}}});
@@ -159,7 +162,18 @@ export async function handleControlCentre(i:Interaction,db:PrismaClient):Promise
    }
    if(action==="create-channel"||action==="create-voice"){
     if(!member.permissions.has(PermissionFlagsBits.ManageChannels)){await reply(i,"Manage Channels permission required.");return true;}
-    const name=v(i,"name").toLowerCase().replace(/[^a-z0-9-]/g,"-").replace(/-+/g,"-").replace(/^-|-$/g,"").slice(0,90);if(!name){await reply(i,"Invalid channel name.");return true;}
+    const rawName=v(i,"name").trim();
+    const name=rawName.normalize("NFKC").toLowerCase().replace(/[^a-z0-9-]/g,"-").replace(/-+/g,"-").replace(/^-|-$/g,"").slice(0,90);
+    if(!name){await reply(i,"Invalid channel name. Use letters, numbers and hyphens.");return true;}
+    const existing=await g.channels.fetch();
+    const normalized=normalizeChannelName(name);
+    const duplicate=existing.find(ch=>ch&&normalizeChannelName(ch.name)===normalized);
+    if(duplicate){await reply(i,"A channel with the same name already exists (including styled/Unicode channel names): <#"+duplicate.id+">. I did not create a duplicate.");return true;}
+    const similar=existing.filter(ch=>ch&&ch.type===(action==="create-voice"?ChannelType.GuildVoice:ChannelType.GuildText))
+      .map(ch=>({channel:ch,distance:editDistance(normalized,normalizeChannelName(ch.name))}))
+      .filter(x=>x.distance<=Math.max(1,Math.floor(normalized.length*0.22)))
+      .sort((a,b)=>a.distance-b.distance)[0];
+    if(similar){await reply(i,"Possible typo or duplicate: <#"+similar.channel.id+"> is very similar to **"+similar.channel.name+"**. Please check the existing channel name before creating another.");return true;}
     const ch=await g.channels.create({name,type:action==="create-voice"?ChannelType.GuildVoice:ChannelType.GuildText,...(action==="create-channel"&&v(i,"topic")?{topic:v(i,"topic").slice(0,1024)}:{})});
     await audit(db,g.id,uid,"CHANNEL_CREATED",{channelId:ch.id,name,type:ch.type});await reply(i,"Created <#"+ch.id+">.");return true;
    }
