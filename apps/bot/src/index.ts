@@ -1089,10 +1089,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const name = rawName.normalize("NFKC").toLowerCase().replace(/[^a-z0-9-_]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 100);
       if (!name) { await interaction.reply({ content: "Invalid channel name.", ephemeral: true }); return; }
       await guild.channels.fetch();
-      const existing = guild.channels.cache.find(channel => normalizedDiscordChannelName(channel.name) === normalizedDiscordChannelName(name));
+      const existing = guild.channels.cache.find(channel => normalizeDiscordChannelName(channel.name) === normalizeDiscordChannelName(name));
       if (existing) { await interaction.reply({ content: "A channel with this name already exists: <#" + existing.id + ">. No duplicate was created.", ephemeral: true }); return; }
-      const normalized = normalizedDiscordChannelName(name);
-      const similar = [...guild.channels.cache.values()].filter(channel => channel.type === type).map(channel => ({ channel, distance: channelNameDistance(normalized, normalizedDiscordChannelName(channel.name)) })).filter(item => item.distance <= Math.max(1, Math.floor(normalized.length * 0.22))).sort((a, b) => a.distance - b.distance)[0];
+      const normalized = normalizeDiscordChannelName(name);
+      const similar = [...guild.channels.cache.values()].filter(channel => channel.type === type).map(channel => ({ channel, distance: channelNameDistance(normalized, normalizeDiscordChannelName(channel.name)) })).filter(item => item.distance <= Math.max(1, Math.floor(normalized.length * 0.22))).sort((a, b) => a.distance - b.distance)[0];
       if (similar) { await interaction.reply({ content: "Possible typo or duplicate: <#" + similar.channel.id + "> is very similar to **" + similar.channel.name + "**. Check it before creating another channel.", ephemeral: true }); return; }
       const kind = interaction.options.getString("type", true);
       const type = kind === "voice" ? ChannelType.GuildVoice : kind === "announcement" ? ChannelType.GuildAnnouncement : kind === "category" ? ChannelType.GuildCategory : ChannelType.GuildText;
