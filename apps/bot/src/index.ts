@@ -256,7 +256,7 @@ client.on(Events.GuildMemberUpdate, (oldMember, newMember) => {
   }
   if (oldMember.communicationDisabledUntilTimestamp !== newMember.communicationDisabledUntilTimestamp) {
     const until = newMember.communicationDisabledUntilTimestamp;
-    void sendBotActionLog(newMember.guild, until ? "MEMBER_TIMEOUT_SET" : "MEMBER_TIMEOUT_REMOVED", "system", newMember.user.tag + (until ? " timed out until " + until.toISOString() : " timeout removed") + ".", newMember.id).catch(() => undefined);
+    void sendBotActionLog(newMember.guild, until ? "MEMBER_TIMEOUT_SET" : "MEMBER_TIMEOUT_REMOVED", "system", newMember.user.tag + (until ? " timed out until " + new Date(until).toISOString() : " timeout removed") + ".", newMember.id).catch(() => undefined);
   }
 });
 client.on(Events.GuildMemberRemove, async (member) => {
