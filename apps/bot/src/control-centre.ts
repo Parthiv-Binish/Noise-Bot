@@ -24,7 +24,8 @@ async function audit(db:PrismaClient,guildId:string,actorId:string,action:string
 export async function ensureControlCentre(guild:Guild,db:PrismaClient) {
  const bot=await guild.members.fetchMe();
  if(!bot.permissions.has(PermissionFlagsBits.ManageChannels)){console.warn("Cannot create #bot-control: missing Manage Channels",guild.id);return;}
- const allChannels=await guild.channels.fetch();\n let channel=allChannels.find((c): c is TextChannel => c?.type===ChannelType.GuildText&&normalizeChannelName(c.name)==="botcontrol") ?? null;
+ const allChannels=await guild.channels.fetch();
+ let channel=allChannels.find((c): c is TextChannel => c?.type===ChannelType.GuildText&&normalizeChannelName(c.name)==="botcontrol") ?? null;
  if(!channel) channel=await guild.channels.create({name:"bot-control",type:ChannelType.GuildText,topic:"Noise Bot controls. Use the menus; no slash commands required.",permissionOverwrites:[
   {id:guild.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.ReadMessageHistory],deny:[PermissionFlagsBits.SendMessages]},
   {id:bot.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory]}
@@ -45,7 +46,7 @@ export async function ensureControlCentre(guild:Guild,db:PrismaClient) {
   {label:"AutoMod",value:"automod",description:"Enable filters and manage blocked words · Staff"},
   {label:"Help",value:"help",description:"How to use the control centre"}
  ))]}):await channel.send({embeds:[embed],components:[new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder().setCustomId("noise:category").setPlaceholder("What would you like to do?").addOptions(
-  {label:"Member tools",value:"member",description:"Tickets, suggestions, reports, birthdays"},
+  {label:"Member tools",value:"member",description:"Tickets, suggestions and private reports"},
   {label:"Community",value:"community",description:"Polls, giveaways and community tools"},
   {label:"Moderation",value:"moderation",description:"Warn, timeout, kick, ban · Staff"},
   {label:"Voice controls",value:"voice",description:"Disconnect members or clear a voice channel · Staff"},
@@ -59,7 +60,7 @@ export async function ensureControlCentre(guild:Guild,db:PrismaClient) {
  console.log("Noise Bot control centre ready",guild.name,channel.id);
 }
 const actions:Record<string,Array<{label:string;value:string;description:string}>>={
- member:[{label:"Open support ticket",value:"ticket",description:"Create a private ticket"},{label:"Submit suggestion",value:"suggest",description:"Send an idea"},{label:"Private report",value:"report",description:"Report an issue to staff"},{label:"Save birthday",value:"birthday",description:"Store month and day only"}],
+ member:[{label:"Open support ticket",value:"ticket",description:"Create a private ticket"},{label:"Submit suggestion",value:"suggest",description:"Send an idea"},{label:"Private report",value:"report",description:"Report an issue to staff"}],
  community:[{label:"Create poll",value:"poll",description:"Ask the community"},{label:"Start giveaway",value:"giveaway",description:"Create a timed giveaway"}],
  moderation:[{label:"Warn member",value:"warn",description:"Record a warning"},{label:"Timeout member",value:"timeout",description:"Temporarily restrict chat"},{label:"Kick member",value:"kick",description:"Remove member from server"},{label:"Ban member",value:"ban",description:"Ban member from server"},{label:"Remove timeout",value:"untimeout",description:"Remove active timeout"}],
  voice:[{label:"Disconnect member",value:"disconnect-user",description:"Disconnect one member"},{label:"Clear voice channel",value:"disconnect-channel",description:"Disconnect everyone in a voice channel"}],
@@ -70,7 +71,6 @@ const forms:Record<string,ModalBuilder>={
  ticket:modal("ticket","Open support ticket",[field("subject","Subject","What do you need help with?",TextInputStyle.Short,true,90),field("details","Details","Explain what happened",TextInputStyle.Paragraph,true,1500)]),
  suggest:modal("suggest","Submit suggestion",[field("details","Your suggestion","Describe your idea",TextInputStyle.Paragraph,true,1500)]),
  report:modal("report","Private report",[field("target","Member ID (optional)","Discord user ID",TextInputStyle.Short,false,24),field("details","What happened?","Explain the issue",TextInputStyle.Paragraph,true,1500)]),
- birthday:modal("birthday","Save birthday",[field("date","Birthday (DD-MM)","24-08",TextInputStyle.Short,true,5)]),
  poll:modal("poll","Create poll",[field("question","Question","What should we decide?",TextInputStyle.Short,true,180),field("options","Options","Separate 2-5 options with commas",TextInputStyle.Short,true,400)]),
  giveaway:modal("giveaway","Start giveaway",[field("prize","Prize","Prize description",TextInputStyle.Short,true,120),field("minutes","Duration (minutes)","60",TextInputStyle.Short,true,5)]),
  warn:modal("warn","Warn member",[field("target","Member ID","Discord user ID"),field("reason","Reason","Reason for warning",TextInputStyle.Paragraph)]),
