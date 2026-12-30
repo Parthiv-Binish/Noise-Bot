@@ -32,11 +32,11 @@ nano .env
 
 Set the real `DISCORD_TOKEN` and the same production `DATABASE_URL` used by the existing bot. Also copy every other required production environment variable from your current bot configuration. Never commit or share the `.env` file.
 
-Start it:
+Start it using the Oracle-specific Compose file:
 
 ```bash
-docker compose up -d --build
-docker compose logs -f
+docker compose -f docker-compose.oracle.yml up -d --build
+docker compose -f docker-compose.oracle.yml logs -f
 ```
 
 The container listens for health checks on port 3000 internally. Check it locally with:
@@ -53,7 +53,7 @@ Docker Compose uses `restart: unless-stopped`, so the container starts again aft
 
 ```bash
 git pull
-docker compose up -d --build
+docker compose -f docker-compose.oracle.yml up -d --build
 ```
 
 Keep the VM within Oracle's Always Free limits. Oracle may reclaim idle Always Free compute, and free capacity is not guaranteed. Monitor the VM and keep a separate copy of the environment configuration securely.
