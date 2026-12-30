@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { handleVcAccess, expireVcAccess } from "./vc-access.js";
-import { ensureVcAccessPanel, handleVcRoleButton, handleVcRoleVoiceState, VC_ACCESS_BUTTON_ID } from "./vc-role-access.js";
+import { ensureVcAccessPanel, handleVcRoleButton, handleVcRoleJoin, handleVcRoleLeave, handleVcRoleVoiceState, VC_ACCESS_BUTTON_ID } from "./vc-role-access.js";
 import { startDashboardControls } from "./dashboard-controls.js";
 import { ensureGuildSetup } from "./guild-setup.js";
 import { createServer } from "node:http";
