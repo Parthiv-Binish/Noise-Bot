@@ -16,7 +16,8 @@
     "db:generate": "npm --workspace @noise-bot/database run generate",
     "db:push": "npm --workspace @noise-bot/database run push",
     "db:migrate": "npm --workspace @noise-bot/database run migrate",
-    "typecheck:api": "tsc -p tsconfig.api.json --noEmit"
+    "typecheck:api": "tsc -p tsconfig.api.json --noEmit",
+    "start": "node scripts/migrate-and-start.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2"
