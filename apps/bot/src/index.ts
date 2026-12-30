@@ -709,14 +709,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
   const replyCommand = async (options: any) => interaction.deferred
     ? interaction.editReply(options)
-    : replyCommand(options);
+    : interaction.reply(options);
   const actorId = interaction.user.id;
 
   try {
     if (interaction.commandName === "ticket") {
       const sub = interaction.options.getSubcommand();
       if (sub === "open") {
-        await interaction.deferReply({ ephemeral: true });
+        /* already acknowledged above */
         const subject = interaction.options.getString("subject", true).trim();
         const details = interaction.options.getString("details", true).trim();
         const supportRoleId = process.env.TICKET_SUPPORT_ROLE_ID;
@@ -1055,7 +1055,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await replyCommand({ content: "Choose a text or announcement channel.", ephemeral: true });
         return;
       }
-      await interaction.deferReply({ ephemeral: true });
+      /* already acknowledged above */
       const sent = await channel.send({ content, allowedMentions: { parse: [] } });
       if (channel.type === ChannelType.GuildAnnouncement) {
         await sent.crosspost().catch((error) => console.error("Announcement crosspost failed", error));
@@ -1572,7 +1572,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (!botMember.permissions.has(PermissionFlagsBits.ManageChannels)) { await replyCommand({ content: "I need Manage Channels permission to lock text channels.", ephemeral: true }); return; }
       const existing = await prisma.auditEvent.findMany({ where: { guildId: guild.id, action: "SERVER_LOCKDOWN_ACTIVE" }, orderBy: { createdAt: "desc" }, take: 10 });
       if (existing.some(row => ["pending", "active"].includes(String((row.metadata as {status?:string} | null)?.status)))) { await replyCommand({ content: "A server lockdown is already active. Use /unlockdown to restore the saved permissions.", ephemeral: true }); return; }
-      await interaction.deferReply({ ephemeral: true });
+      /* already acknowledged above */
       const channels = await guild.channels.fetch();
       if (!channels) throw new Error("Could not fetch server channels for lockdown.");
       const textChannels = [...channels.values()].filter((channel): channel is TextChannel | import("discord.js").NewsChannel => Boolean(channel && (channel.type === ChannelType.GuildText || channel.type === ChannelType.GuildAnnouncement)));
@@ -1606,7 +1606,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
     if (interaction.commandName === "unlockdown") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageChannels)) { await replyCommand({ content: "Manage Channels permission is required.", ephemeral: true }); return; }
-      await interaction.deferReply({ ephemeral: true });
+      /* already acknowledged above */
       const records = await prisma.auditEvent.findMany({ where: { guildId: guild.id, action: "SERVER_LOCKDOWN_ACTIVE" }, orderBy: { createdAt: "desc" }, take: 20 });
       const active = records.find(row => ["pending", "active"].includes(String((row.metadata as {status?:string} | null)?.status)));
       if (!active) { await interaction.editReply("No active Noise Bot lockdown was found."); return; }
@@ -1752,7 +1752,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         return;
       }
 
-      await interaction.deferReply({ ephemeral: true });
+      /* already acknowledged above */
       const matchesByChannel = new Map<TextChannel, Message[]>();
       let scanned = 0;
       let channelsVisited = 0;
