@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { handleVcAccess, expireVcAccess } from "./vc-access.js";
-import { ensureVcAccessPanel, handleVcRoleButton, handleVcRoleJoin, handleVcRoleLeave, handleVcRoleVoiceState, VC_ACCESS_BUTTON_ID } from "./vc-role-access.js";
+import { ensureVcAccessPanel, handleVcRoleButton, handleVcRoleVoiceState, VC_ACCESS_BUTTON_ID } from "./vc-role-access.js";
 import { startDashboardControls } from "./dashboard-controls.js";
 import { ensureGuildSetup } from "./guild-setup.js";
 import { createServer } from "node:http";
@@ -700,6 +700,16 @@ client.on(Events.InteractionCreate, async (interaction) => {
     return;
   }
   if (!interaction.isChatInputCommand()) return;
+  // Acknowledge slash commands before database or Discord API work can exceed Discord's 3-second window.
+  try {
+    await interaction.deferReply({ ephemeral: true });
+  } catch (error) {
+    console.error("Could not acknowledge slash command", interaction.commandName, error);
+    return;
+  }
+  const replyCommand = async (options: any) => interaction.deferred
+    ? interaction.editReply(options)
+    : replyCommand(options);
   const actorId = interaction.user.id;
 
   try {
@@ -734,8 +744,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
         } catch (error) { await channel.delete("Ticket setup failed").catch(() => undefined); throw error; }
       } else {
         const ticket = await prisma.communityItem.findFirst({ where: { guildId: guild.id, channelId: interaction.channelId, kind: "TICKET", status: "OPEN" } });
-        if (!ticket) { await interaction.reply({ content: "This channel is not an open Noise ticket.", ephemeral: true }); return; }
-        if (ticket.creatorId !== interaction.user.id && !hasPermission(interaction, PermissionFlagsBits.ManageChannels)) { await interaction.reply({ content: "Only the ticket creator or a moderator can close this ticket.", ephemeral: true }); return; }
+        if (!ticket) { await replyCommand({ content: "This channel is not an open Noise ticket.", ephemeral: true }); return; }
+        if (ticket.creatorId !== interaction.user.id && !hasPermission(interaction, PermissionFlagsBits.ManageChannels)) { await replyCommand({ content: "Only the ticket creator or a moderator can close this ticket.", ephemeral: true }); return; }
         const channel = await guild.channels.fetch(interaction.channelId);
         let transcriptMeta: Record<string, unknown> = {};
         if (channel && channel.type === ChannelType.GuildText) {
@@ -745,19 +755,19 @@ client.on(Events.InteractionCreate, async (interaction) => {
           await channel.setName(("closed-" + channel.name).slice(0, 100)).catch(() => undefined);
         }
         await prisma.communityItem.update({ where: { id: ticket.id }, data: { status: "CLOSED", metadata: { ...((ticket.metadata ?? {}) as Record<string, unknown>), ...transcriptMeta } as Prisma.InputJsonValue } });
-        await interaction.reply("Ticket closed. A transcript was archived for staff review.");
+        await replyCommand("Ticket closed. A transcript was archived for staff review.");
         await sendBotActionLog(guild, "TICKET_CLOSED", interaction.user.id, "Ticket closed: " + ticket.title, ticket.creatorId).catch(() => undefined);
       }
       return;
     }
     if (interaction.commandName === "mod-note") {
-      if (!hasPermission(interaction, PermissionFlagsBits.ManageMessages)) { await interaction.reply({ content: "Manage Messages permission is required.", ephemeral: true }); return; }
+      if (!hasPermission(interaction, PermissionFlagsBits.ManageMessages)) { await replyCommand({ content: "Manage Messages permission is required.", ephemeral: true }); return; }
       const target = interaction.options.getUser("member", true);
       const note = interaction.options.getString("note", true).trim();
       const record = await prisma.communityItem.create({ data: { guildId: guild.id, kind: "MOD_NOTE", title: "Moderator note", content: note, creatorId: actorId, targetId: target.id, status: "OPEN" } });
       await prisma.auditEvent.create({ data: { guildId: guild.id, actorId, targetId: target.id, action: "MODERATOR_NOTE_ADDED", metadata: { itemId: record.id } } }).catch(() => undefined);
       await sendBotActionLog(guild, "MODERATOR_NOTE_ADDED", actorId, "A private staff note was added for <@" + target.id + ">.", target.id).catch(() => undefined);
-      await interaction.reply({ content: "Private moderator note saved to the staff dashboard.", ephemeral: true });
+      await replyCommand({ content: "Private moderator note saved to the staff dashboard.", ephemeral: true });
       return;
     }
     if (interaction.commandName === "suggest" || interaction.commandName === "report") {
@@ -767,7 +777,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const item = await prisma.communityItem.create({ data: { guildId: guild.id, kind: isReport ? "REPORT" : "SUGGESTION", title: isReport ? "Member report" : "Community suggestion", content, creatorId: interaction.user.id, targetId: target?.id ?? null, metadata: { sourceChannelId: interaction.channelId } } });
       await prisma.auditEvent.create({ data: { guildId: guild.id, actorId: interaction.user.id, targetId: target?.id ?? null, action: isReport ? "MEMBER_REPORT_SUBMITTED" : "SUGGESTION_SUBMITTED", metadata: { itemId: item.id } } }).catch(() => undefined);
       await sendBotActionLog(guild, isReport ? "MEMBER_REPORT_SUBMITTED" : "SUGGESTION_SUBMITTED", interaction.user.id, (isReport ? "Private report" : "Suggestion") + " received · Record " + item.id, target?.id).catch(() => undefined);
-      await interaction.reply({ content: isReport ? "Your report has been sent privately to moderators." : "Your suggestion has been submitted. Thank you!", ephemeral: true });
+      await replyCommand({ content: isReport ? "Your report has been sent privately to moderators." : "Your suggestion has been submitted. Thank you!", ephemeral: true });
       return;
     }
     if (interaction.commandName === "poll") {
@@ -776,7 +786,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const item = await prisma.communityItem.create({ data: { guildId: guild.id, kind: "POLL", status: "OPEN", title: question, content: options.join("\n"), creatorId: interaction.user.id, channelId: interaction.channelId, metadata: { options } } });
       const embed = new EmbedBuilder().setColor(0x5865F2).setTitle("📊 " + question).setDescription(options.map((option, index) => String.fromCharCode(65 + index) + ". " + option).join("\n")).setFooter({ text: "Vote below · You can change your vote" }).setTimestamp();
       const row = new ActionRowBuilder<ButtonBuilder>().addComponents(options.map((option, index) => new ButtonBuilder().setCustomId("poll:" + item.id + ":" + String.fromCharCode(65 + index)).setLabel(option.slice(0, 80)).setStyle(ButtonStyle.Secondary)));
-      await interaction.reply({ embeds: [embed], components: [row] });
+      await replyCommand({ embeds: [embed], components: [row] });
       await sendBotActionLog(guild, "POLL_CREATED", interaction.user.id, "Poll created: " + question).catch(() => undefined);
       return;
     }
@@ -785,13 +795,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const reason = interaction.options.getString("reason", true).trim();
       const moderationCase = await prisma.moderationCase.findFirst({ where: { guildId: guild.id, caseNumber } });
       if (!moderationCase || moderationCase.targetId !== actorId) {
-        await interaction.reply({ content: "You can only appeal a moderation case recorded against your own account.", ephemeral: true }); return;
+        await replyCommand({ content: "You can only appeal a moderation case recorded against your own account.", ephemeral: true }); return;
       }
       const existing = await prisma.communityItem.findFirst({ where: { guildId: guild.id, kind: "APPEAL", creatorId: actorId, status: "OPEN", metadata: { path: ["caseNumber"], equals: caseNumber } } });
-      if (existing) { await interaction.reply({ content: "You already have an open appeal for this case.", ephemeral: true }); return; }
+      if (existing) { await replyCommand({ content: "You already have an open appeal for this case.", ephemeral: true }); return; }
       const appeal = await prisma.communityItem.create({ data: { guildId: guild.id, kind: "APPEAL", title: "Appeal for case #" + caseNumber, content: reason, creatorId: actorId, targetId: moderationCase.targetId, metadata: { caseNumber } } });
       await sendBotActionLog(guild, "MODERATION_APPEAL_SUBMITTED", actorId, "Appeal submitted for case #" + caseNumber + " · Record " + appeal.id, actorId).catch(() => undefined);
-      await interaction.reply({ content: "Your appeal has been submitted for moderator review.", ephemeral: true });
+      await replyCommand({ content: "Your appeal has been submitted for moderator review.", ephemeral: true });
       return;
     }
     if (interaction.commandName === "giveaway") {
@@ -801,14 +811,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const item = await prisma.communityItem.create({ data: { guildId: guild.id, kind: "GIVEAWAY", status: "OPEN", title: prize, content: prize, creatorId: actorId, channelId: interaction.channelId, metadata: { endsAt: endsAt.toISOString() } } });
       const embed = new EmbedBuilder().setColor(0xF1C40F).setTitle("🎁 Giveaway").setDescription("**Prize:** " + prize + "\n**Ends:** <t:" + Math.floor(endsAt.getTime()/1000) + ":R>\nClick below to enter.").setTimestamp();
       const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("giveaway-enter:" + item.id).setLabel("Enter giveaway").setStyle(ButtonStyle.Success));
-      await interaction.reply({ embeds: [embed], components: [row] });
+      await replyCommand({ embeds: [embed], components: [row] });
       await sendBotActionLog(guild, "GIVEAWAY_CREATED", actorId, "Giveaway created: " + prize + " · Ends " + endsAt.toISOString()).catch(() => undefined);
       return;
     }
     if (interaction.commandName === "leaderboard") {
       const leaders = await prisma.xpProfile.findMany({ where: { guildId: guild.id }, orderBy: [{ xp: "desc" }, { updatedAt: "asc" }], take: 10 });
       const lines = await Promise.all(leaders.map(async (entry, index) => { const user = await client.users.fetch(entry.userId).catch(() => null); return (index + 1) + ". " + (user?.username ?? entry.userId) + " — Level " + entry.level + " · " + entry.xp + " XP"; }));
-      await interaction.reply({ content: "**🏆 Server XP Leaderboard**\n" + (lines.join("\n") || "No XP earned yet. Chat to start climbing!"), ephemeral: false });
+      await replyCommand({ content: "**🏆 Server XP Leaderboard**\n" + (lines.join("\n") || "No XP earned yet. Chat to start climbing!"), ephemeral: false });
       return;
     }
     if (interaction.commandName === "vc-join") { await handleVcRoleJoin(interaction); return; }
@@ -816,7 +826,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     if (interaction.commandName === "vc-access") { await handleVcAccess(interaction, client); return; }
     if (interaction.commandName === "community") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) {
-        await interaction.reply({ content: "You need Manage Server permission.", ephemeral: true }); return;
+        await replyCommand({ content: "You need Manage Server permission.", ephemeral: true }); return;
       }
       const sub = interaction.options.getSubcommand();
       const current = await prisma.guildSettings.findUnique({ where: { guildId: guild.id } });
@@ -831,17 +841,17 @@ client.on(Events.InteractionCreate, async (interaction) => {
         if (morning === evening) evening = morning === "08:00" ? "19:00" : "08:00";
         const next = { ...config, communityDailyEnabled: true, communityChannelId: channel.id, communityMorningTime: morning, communityEveningTime: evening };
         await prisma.guildSettings.upsert({ where: { guildId: guild.id }, create: { guildId: guild.id, automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject }, update: { automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject } });
-        await interaction.reply({ content: "Daily greetings enabled in <#" + channel.id + "> at **" + morning + "** and **" + evening + "** India time. Birthday wishes will also be posted there when a saved birthday matches.", ephemeral: true }); return;
+        await replyCommand({ content: "Daily greetings enabled in <#" + channel.id + "> at **" + morning + "** and **" + evening + "** India time. Birthday wishes will also be posted there when a saved birthday matches.", ephemeral: true }); return;
       }
       if (sub === "disable-daily") {
         const next = { ...config, communityDailyEnabled: false };
         await prisma.guildSettings.upsert({ where: { guildId: guild.id }, create: { guildId: guild.id, automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject }, update: { automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject } });
-        await interaction.reply({ content: "Automatic morning/evening greetings and birthday announcements are disabled.", ephemeral: true }); return;
+        await replyCommand({ content: "Automatic morning/evening greetings and birthday announcements are disabled.", ephemeral: true }); return;
       }
       const custom = interaction.options.getString("message")?.trim();
       const text = custom ? "💖 **A little appreciation for our community**\n\n" + custom : "💖 **A big shout-out to our community!**\n\nThank you to everyone who makes this community special — the people who chat, help others, welcome newcomers, share laughs, support events, and keep the good vibes alive. Every one of you helps make this server what it is. We appreciate you. Stay awesome, community! ❤️";
       await guild.channels.fetch(interaction.options.getChannel("channel")?.id ?? interaction.channelId).then(async (ch) => { if (ch?.isTextBased() && "send" in ch) await ch.send({ content: text, allowedMentions: { parse: [] } }); });
-      await interaction.reply({ content: "Appreciation message posted.", ephemeral: true }); return;
+      await replyCommand({ content: "Appreciation message posted.", ephemeral: true }); return;
     }
     if (interaction.commandName === "birthday") {
       const sub = interaction.options.getSubcommand();
@@ -852,25 +862,25 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const month = interaction.options.getInteger("month", true);
         const day = interaction.options.getInteger("day", true);
         const maxDay = new Date(2024, month, 0).getDate();
-        if (day > maxDay) { await interaction.reply({ content: "That date is not valid for the selected month.", ephemeral: true }); return; }
+        if (day > maxDay) { await replyCommand({ content: "That date is not valid for the selected month.", ephemeral: true }); return; }
         birthdays[actorId] = String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
       } else if (sub === "remove") {
         delete birthdays[actorId];
       } else {
-        if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) { await interaction.reply({ content: "Only server managers can post a birthday wish for another member.", ephemeral: true }); return; }
+        if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) { await replyCommand({ content: "Only server managers can post a birthday wish for another member.", ephemeral: true }); return; }
         const member = interaction.options.getUser("member", true);
         const channel = await guild.channels.fetch(interaction.options.getChannel("channel")?.id ?? interaction.channelId);
         if (channel?.isTextBased() && "send" in channel) await channel.send({ content: "🎂🎉 **Happy Birthday, " + member.toString() + "!**\n\nWishing you happiness, success, good health, and an amazing year ahead. Have a fantastic day from all of us in the community! ❤️", allowedMentions: { users: [member.id] } });
-        await interaction.reply({ content: "Birthday wish posted.", ephemeral: true }); return;
+        await replyCommand({ content: "Birthday wish posted.", ephemeral: true }); return;
       }
       const next = { ...config, memberBirthdays: birthdays };
       await prisma.guildSettings.upsert({ where: { guildId: guild.id }, create: { guildId: guild.id, automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject }, update: { automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject } });
-      await interaction.reply({ content: sub === "set" ? "Your birthday has been saved. When daily community messages are enabled, Noise Bot will post a birthday wish on your day in the configured channel. Only month and day are stored." : "Your saved birthday has been removed.", ephemeral: true }); return;
+      await replyCommand({ content: sub === "set" ? "Your birthday has been saved. When daily community messages are enabled, Noise Bot will post a birthday wish on your day in the configured channel. Only month and day are stored." : "Your saved birthday has been removed.", ephemeral: true }); return;
     }
 
     if (interaction.commandName === "tempvoice") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageChannels)) {
-        await interaction.reply({ content: "You need Manage Channels permission.", ephemeral: true });
+        await replyCommand({ content: "You need Manage Channels permission.", ephemeral: true });
         return;
       }
       const subcommand = interaction.options.getSubcommand();
@@ -884,7 +894,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           update: { tempVoiceLobbyId: lobby.id, tempVoiceCategoryId: category?.id ?? null }
         });
         await sendBotActionLog(guild, "TEMP_VOICE_CONFIGURED", actorId, "Temporary voice lobby configured: <#" + lobby.id + ">." + (category ? " Category: <#" + category.id + ">." : "")).catch((error) => console.error("Temp voice config log failed", error));
-        await interaction.reply({ content: `Temporary voice rooms enabled. Lobby: <#${lobby.id}>.${category ? ` Category: <#${category.id}>.` : ""}`, ephemeral: true });
+        await replyCommand({ content: `Temporary voice rooms enabled. Lobby: <#${lobby.id}>.${category ? ` Category: <#${category.id}>.` : ""}`, ephemeral: true });
         return;
       }
       if (subcommand === "disable") {
@@ -893,10 +903,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
           update: { tempVoiceLobbyId: null, tempVoiceCategoryId: null }
         });
         await sendBotActionLog(guild, "TEMP_VOICE_DISABLED", actorId, "Disabled automatic temporary voice room creation.").catch((error) => console.error("Temp voice disable log failed", error));
-        await interaction.reply({ content: "Temporary voice room creation is now disabled.", ephemeral: true });
+        await replyCommand({ content: "Temporary voice room creation is now disabled.", ephemeral: true });
         return;
       }
-      await interaction.reply({
+      await replyCommand({
         content: `Temporary voice lobby: ${current?.tempVoiceLobbyId ? `<#${current.tempVoiceLobbyId}>` : "Disabled"}\nCategory: ${current?.tempVoiceCategoryId ? `<#${current.tempVoiceCategoryId}>` : "None"}`,
         ephemeral: true
       });
@@ -905,7 +915,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
     if (interaction.commandName === "role") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageRoles)) {
-        await interaction.reply({ content: "You need Manage Roles permission.", ephemeral: true });
+        await replyCommand({ content: "You need Manage Roles permission.", ephemeral: true });
         return;
       }
       const subcommand = interaction.options.getSubcommand();
@@ -916,15 +926,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
         guild.roles.fetch(roleOption.id)
       ]);
       if (!role || role.managed || !role.editable || !botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
-        await interaction.reply({ content: "I cannot manage that role. Check my Manage Roles permission and role hierarchy.", ephemeral: true });
+        await replyCommand({ content: "I cannot manage that role. Check my Manage Roles permission and role hierarchy.", ephemeral: true });
         return;
       }
       if (actorId !== guild.ownerId && role.comparePositionTo(actor.roles.highest) >= 0) {
-        await interaction.reply({ content: "Your highest role must be above the role you want to manage.", ephemeral: true });
+        await replyCommand({ content: "Your highest role must be above the role you want to manage.", ephemeral: true });
         return;
       }
       if (member.id === guild.ownerId || (actorId !== guild.ownerId && member.roles.highest.comparePositionTo(actor.roles.highest) >= 0)) {
-        await interaction.reply({ content: "You cannot manage a member with an equal or higher role.", ephemeral: true });
+        await replyCommand({ content: "You cannot manage a member with an equal or higher role.", ephemeral: true });
         return;
       }
       if (subcommand === "add") {
@@ -938,13 +948,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
         metadata: { roleId: role.id, roleName: role.name, source: "slash-command" }
       } }).catch((error) => console.error("Role action audit failed", error));
       await sendBotActionLog(guild, subcommand === "add" ? "ROLE_ASSIGNED" : "ROLE_REMOVED", actorId, role.name + " " + (subcommand === "add" ? "assigned to " : "removed from ") + member.user.tag, member.id).catch((error) => console.error("Role log failed", error));
-      await interaction.reply({ content: `${subcommand === "add" ? "Assigned" : "Removed"} **${role.name}** ${subcommand === "add" ? "to" : "from"} <@${member.id}>.`, ephemeral: true });
+      await replyCommand({ content: `${subcommand === "add" ? "Assigned" : "Removed"} **${role.name}** ${subcommand === "add" ? "to" : "from"} <@${member.id}>.`, ephemeral: true });
       return;
     }
 
     if (interaction.commandName === "schedule-post") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) {
-        await interaction.reply({ content: "You need Manage Server permission to schedule posts.", ephemeral: true });
+        await replyCommand({ content: "You need Manage Server permission to schedule posts.", ephemeral: true });
         return;
       }
       const channelOption = interaction.options.getChannel("channel", true);
@@ -955,7 +965,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const repeatEveryMinutes = repeat === "hourly" ? 60 : repeat === "daily" ? 1440 : repeat === "weekly" ? 10080 : null;
       if (!channel || !channel.isTextBased() || !("send" in channel) || !Number.isFinite(sendAt.getTime()) ||
           sendAt.getTime() < Date.now() + 60_000 || sendAt.getTime() > Date.now() + 365 * 86_400_000) {
-        await interaction.reply({ content: "Choose a text channel and a valid future date/time (at least 1 minute and within 1 year).", ephemeral: true });
+        await replyCommand({ content: "Choose a text channel and a valid future date/time (at least 1 minute and within 1 year).", ephemeral: true });
         return;
       }
       const job = await prisma.scheduledMessage.create({
@@ -966,13 +976,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
         metadata: { scheduleId: job.id, channelId: channel.id, sendAt: sendAt.toISOString(), repeatEveryMinutes }
       } }).catch((error) => console.error("Scheduled post audit failed", error));
       await sendBotActionLog(guild, "SCHEDULED_POST_CREATED", actorId, "Scheduled a post for <#" + channel.id + "> at " + sendAt.toISOString() + " (" + repeat + ").").catch((error) => console.error("Schedule log failed", error));
-      await interaction.reply({ content: `Post scheduled for <t:${Math.floor(sendAt.getTime()/1000)}:F> in <#${channel.id}>.`, ephemeral: true });
+      await replyCommand({ content: `Post scheduled for <t:${Math.floor(sendAt.getTime()/1000)}:F> in <#${channel.id}>.`, ephemeral: true });
       return;
     }
 
     if (interaction.commandName === "welcome") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) {
-        await interaction.reply({ content: "You need Manage Server permission to configure welcome messages.", ephemeral: true });
+        await replyCommand({ content: "You need Manage Server permission to configure welcome messages.", ephemeral: true });
         return;
       }
       const subcommand = interaction.options.getSubcommand();
@@ -983,20 +993,20 @@ client.on(Events.InteractionCreate, async (interaction) => {
         if (roleId) {
           const [role, botMember] = await Promise.all([guild.roles.fetch(roleId), guild.members.fetchMe()]);
           if (!role || role.managed || !role.editable || !botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
-            await interaction.reply({ content: "I cannot assign that role. Check Manage Roles and ensure the role is below my highest role.", ephemeral: true }); return;
+            await replyCommand({ content: "I cannot assign that role. Check Manage Roles and ensure the role is below my highest role.", ephemeral: true }); return;
           }
         }
         const next = { ...config, autoRoleId: roleId };
         await prisma.guildSettings.upsert({ where: { guildId: guild.id }, create: { guildId: guild.id, automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject }, update: { automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject } });
         await sendBotActionLog(guild, roleId ? "AUTO_ROLE_CONFIGURED" : "AUTO_ROLE_DISABLED", actorId, roleId ? "Automatic join role set to <@&" + roleId + ">." : "Automatic join role disabled.").catch(() => undefined);
-        await interaction.reply({ content: roleId ? "New members will receive <@&" + roleId + "> when they join." : "Automatic join role assignment disabled.", ephemeral: true });
+        await replyCommand({ content: roleId ? "New members will receive <@&" + roleId + "> when they join." : "Automatic join role assignment disabled.", ephemeral: true });
         return;
       }
 
       if (subcommand === "set-rules") {
         const rules = interaction.options.getString("rules", true).trim();
         if (!rules) {
-          await interaction.reply({ content: "Enter the server rules to send to new members.", ephemeral: true });
+          await replyCommand({ content: "Enter the server rules to send to new members.", ephemeral: true });
           return;
         }
         const next = { ...config, welcomeEnabled: true, welcomeRules: rules };
@@ -1010,7 +1020,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           metadata: { enabled: true, rulesLength: rules.length }
         } }).catch((error) => console.error("Welcome rules audit failed", error));
         await sendBotActionLog(guild, "WELCOME_RULES_UPDATED", actorId, "Welcome rule DMs enabled/updated. Rules length: " + rules.length).catch((error) => console.error("Welcome config log failed", error));
-        await interaction.reply({ content: "Welcome rule DMs are now **enabled**. New members will receive these rules by DM.", ephemeral: true });
+        await replyCommand({ content: "Welcome rule DMs are now **enabled**. New members will receive these rules by DM.", ephemeral: true });
         return;
       }
       if (subcommand === "disable") {
@@ -1021,11 +1031,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
           update: { automod: JSON.parse(JSON.stringify(next)) as Prisma.InputJsonObject }
         });
         await sendBotActionLog(guild, "WELCOME_RULES_DISABLED", actorId, "Disabled welcome rule DMs.").catch((error) => console.error("Welcome disable log failed", error));
-        await interaction.reply({ content: "Welcome rule DMs are now **disabled**.", ephemeral: true });
+        await replyCommand({ content: "Welcome rule DMs are now **disabled**.", ephemeral: true });
         return;
       }
       if (subcommand === "status") {
-        await interaction.reply({
+        await replyCommand({
           content: `Welcome DMs: **${config.welcomeEnabled === true ? "Enabled" : "Disabled"}**\nRules configured: **${typeof config.welcomeRules === "string" && config.welcomeRules.trim() ? "Yes" : "No"}**`,
           ephemeral: true
         });
@@ -1035,14 +1045,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
     if (interaction.commandName === "announce") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) {
-        await interaction.reply({ content: "You need Manage Server permission to send announcements.", ephemeral: true });
+        await replyCommand({ content: "You need Manage Server permission to send announcements.", ephemeral: true });
         return;
       }
       const channelOption = interaction.options.getChannel("channel", true);
       const channel = await guild.channels.fetch(channelOption.id);
       const content = interaction.options.getString("message", true).trim();
       if (!channel || !channel.isTextBased() || !("send" in channel)) {
-        await interaction.reply({ content: "Choose a text or announcement channel.", ephemeral: true });
+        await replyCommand({ content: "Choose a text or announcement channel.", ephemeral: true });
         return;
       }
       await interaction.deferReply({ ephemeral: true });
@@ -1061,7 +1071,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
     if (interaction.commandName === "create-channel") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageChannels)) {
-        await interaction.reply({ content: "You need Manage Channels permission.", ephemeral: true });
+        await replyCommand({ content: "You need Manage Channels permission.", ephemeral: true });
         return;
       }
       const name = interaction.options.getString("name", true).trim().toLowerCase().replace(/[^a-z0-9-_]/g, "-").replace(/-+/g, "-").slice(0, 100);
@@ -1069,24 +1079,24 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const type = kind === "voice" ? ChannelType.GuildVoice : kind === "announcement" ? ChannelType.GuildAnnouncement : kind === "category" ? ChannelType.GuildCategory : ChannelType.GuildText;
       const created = await guild.channels.create({ name, type });
       await sendBotActionLog(guild, "CHANNEL_CREATED", actorId, "Created channel " + created.name + " (" + created.id + "), type: " + type + ".").catch((error) => console.error("Channel creation log failed", error));
-      await interaction.reply({ content: `Created channel <#${created.id}>.`, ephemeral: true });
+      await replyCommand({ content: `Created channel <#${created.id}>.`, ephemeral: true });
       return;
     }
 
     if (interaction.commandName === "create-role") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageRoles)) {
-        await interaction.reply({ content: "You need Manage Roles permission.", ephemeral: true });
+        await replyCommand({ content: "You need Manage Roles permission.", ephemeral: true });
         return;
       }
       const name = interaction.options.getString("name", true).trim();
       const role = await guild.roles.create({ name, reason: `Created by ${interaction.user.tag} using Noise Bot` });
       await sendBotActionLog(guild, "ROLE_CREATED", actorId, "Created role " + role.name + " (" + role.id + ").").catch((error) => console.error("Role creation log failed", error));
-      await interaction.reply({ content: `Created role **${role.name}** (${role.id}).`, ephemeral: true });
+      await replyCommand({ content: `Created role **${role.name}** (${role.id}).`, ephemeral: true });
       return;
     }
 
         if (interaction.commandName === "badwords") {
-      if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) { await interaction.reply({ content: "You need Manage Server permission to manage the profanity filter.", ephemeral: true }); return; }
+      if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) { await replyCommand({ content: "You need Manage Server permission to manage the profanity filter.", ephemeral: true }); return; }
       const sub = interaction.options.getSubcommand();
       const word = (interaction.options.getString("word") ?? "").trim().normalize("NFKC").toLocaleLowerCase().replace(/\s+/g, " ");
       const custom = await prisma.badWord.findMany({ where: { guildId: guild.id }, orderBy: { word: "asc" } });
@@ -1104,36 +1114,36 @@ client.on(Events.InteractionCreate, async (interaction) => {
           }
           if (page) pages.push(page);
         }
-        await interaction.reply({ content: pages[0] ?? "No blocked terms configured.", ephemeral: true });
+        await replyCommand({ content: pages[0] ?? "No blocked terms configured.", ephemeral: true });
         for (const page of pages.slice(1)) await interaction.followUp({ content: page, ephemeral: true });
         return;
       }
       if (sub === "search") {
         const builtIn = findBlockedTerm(word) !== null;
         const customMatch = custom.some(entry => entry.word === word);
-        await interaction.reply({ content: builtIn || customMatch ? "`" + word + "` is in the blocked filter." : "`" + word + "` is not currently blocked.", ephemeral: true }); return;
+        await replyCommand({ content: builtIn || customMatch ? "`" + word + "` is in the blocked filter." : "`" + word + "` is not currently blocked.", ephemeral: true }); return;
       }
-      if (!word || word.length > 80 || !/^[\p{L}\p{N} ]+$/u.test(word)) { await interaction.reply({ content: "Use letters, numbers and spaces only (maximum 80 characters).", ephemeral: true }); return; }
+      if (!word || word.length > 80 || !/^[\p{L}\p{N} ]+$/u.test(word)) { await replyCommand({ content: "Use letters, numbers and spaces only (maximum 80 characters).", ephemeral: true }); return; }
       if (sub === "add") {
         const language = interaction.options.getString("language") ?? "custom";
         try { await prisma.badWord.create({ data: { guildId: guild.id, word, language, createdBy: actorId } });
           customWordCache.delete(guild.id);
           await prisma.auditEvent.create({ data: { guildId: guild.id, actorId, action: "BADWORD_ADDED", metadata: { word, language } } });
           await sendBotActionLog(guild, "BADWORD_ADDED", actorId, "Added a custom blocked term for language " + language + ".", actorId).catch(() => undefined);
-          await interaction.reply({ content: "Added `" + word + "` to the server filter.", ephemeral: true });
-        } catch { await interaction.reply({ content: "That word is already in the custom filter.", ephemeral: true }); }
+          await replyCommand({ content: "Added `" + word + "` to the server filter.", ephemeral: true });
+        } catch { await replyCommand({ content: "That word is already in the custom filter.", ephemeral: true }); }
         return;
       }
       if (sub === "remove") {
         const removed = await prisma.badWord.deleteMany({ where: { guildId: guild.id, word } });
         if (removed.count) { customWordCache.delete(guild.id); await prisma.auditEvent.create({ data: { guildId: guild.id, actorId, action: "BADWORD_REMOVED", metadata: { word } } }); await sendBotActionLog(guild, "BADWORD_REMOVED", actorId, "Removed a custom blocked term.", actorId).catch(() => undefined); }
-        await interaction.reply({ content: removed.count ? "Removed `" + word + "` from the custom filter." : "That custom word was not found. Built-in words cannot be removed.", ephemeral: true }); return;
+        await replyCommand({ content: removed.count ? "Removed `" + word + "` from the custom filter." : "That custom word was not found. Built-in words cannot be removed.", ephemeral: true }); return;
       }
     }
 
     if (interaction.commandName === "automod") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageGuild)) {
-        await interaction.reply({ content: "You need Manage Server permission to configure automatic moderation.", ephemeral: true });
+        await replyCommand({ content: "You need Manage Server permission to configure automatic moderation.", ephemeral: true });
         return;
       }
       const subcommand = interaction.options.getSubcommand();
@@ -1167,14 +1177,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
           antiRaid: subcommand === "raid-enable" ? true : subcommand === "raid-disable" ? false : config.antiRaid
         };
         await saveConfig(next);
-        await interaction.reply({ content: subcommand.startsWith("mention-") ? "Mention-spam protection " + (next.mentionSpam ? "enabled" : "disabled") + "." : "Join-burst raid alerts " + (next.antiRaid ? "enabled" : "disabled") + ".", ephemeral: true });
+        await replyCommand({ content: subcommand.startsWith("mention-") ? "Mention-spam protection " + (next.mentionSpam ? "enabled" : "disabled") + "." : "Join-burst raid alerts " + (next.antiRaid ? "enabled" : "disabled") + ".", ephemeral: true });
         return;
       }
 
       if (subcommand === "enable" || subcommand === "disable") {
         const enabled = subcommand === "enable";
         await saveConfig({ ...config, enabled, bannedWords: words });
-        await interaction.reply({
+        await replyCommand({
           content: enabled
             ? "Automatic moderation is now **enabled**. Blocked words will be deleted automatically."
             : "Automatic moderation is now **disabled**. Messages will no longer be filtered.",
@@ -1186,20 +1196,20 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (subcommand === "add-word" || subcommand === "add") {
         const word = interaction.options.getString("word", true).trim().toLowerCase().replace(/\s+/g, " ");
         if (!word || word.length > 80) {
-          await interaction.reply({ content: "Enter a word or phrase between 1 and 80 characters.", ephemeral: true });
+          await replyCommand({ content: "Enter a word or phrase between 1 and 80 characters.", ephemeral: true });
           return;
         }
         if (words.includes(word)) {
-          await interaction.reply({ content: "That word or phrase is already on the blocked list.", ephemeral: true });
+          await replyCommand({ content: "That word or phrase is already on the blocked list.", ephemeral: true });
           return;
         }
         if (words.length >= 100) {
-          await interaction.reply({ content: "The blocked list is full (100 entries). Remove an entry before adding another.", ephemeral: true });
+          await replyCommand({ content: "The blocked list is full (100 entries). Remove an entry before adding another.", ephemeral: true });
           return;
         }
         const nextWords = [...words, word];
         await saveConfig({ ...config, bannedWords: nextWords });
-        await interaction.reply({
+        await replyCommand({
           content: `Added \`${word}\` to the blocked list. Current entries: **${nextWords.length}**. Filter status: **${config.enabled ? "Enabled" : "Disabled"}**. Use \`/automod enable\` to activate it.`,
           ephemeral: true
         });
@@ -1210,11 +1220,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const word = interaction.options.getString("word", true).trim().toLowerCase().replace(/\s+/g, " ");
         const nextWords = words.filter((entry) => entry !== word);
         if (nextWords.length === words.length) {
-          await interaction.reply({ content: "That exact word or phrase is not in the blocked list.", ephemeral: true });
+          await replyCommand({ content: "That exact word or phrase is not in the blocked list.", ephemeral: true });
           return;
         }
         await saveConfig({ ...config, bannedWords: nextWords });
-        await interaction.reply({ content: `Removed \`${word}\`. Remaining entries: **${nextWords.length}**.`, ephemeral: true });
+        await replyCommand({ content: `Removed \`${word}\`. Remaining entries: **${nextWords.length}**.`, ephemeral: true });
         return;
       }
 
@@ -1222,12 +1232,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const listing = words.length
           ? words.map((word, index) => `${index + 1}. \`${word}\``).join("\n")
           : "No blocked words configured.";
-        await interaction.reply({ content: `**Custom blocked words (${words.length}/100)**\n${listing}\n\nBuilt-in multilingual profanity pack: **${BUILTIN_BADWORD_COUNT} terms** (English, Malayalam script/Manglish, Hindi/Hinglish, Tamil and Telugu).`, ephemeral: true });
+        await replyCommand({ content: `**Custom blocked words (${words.length}/100)**\n${listing}\n\nBuilt-in multilingual profanity pack: **${BUILTIN_BADWORD_COUNT} terms** (English, Malayalam script/Manglish, Hindi/Hinglish, Tamil and Telugu).`, ephemeral: true });
         return;
       }
 
       if (subcommand === "status") {
-        await interaction.reply({
+        await replyCommand({
           content: [
             "**Noise Bot AutoMod Status**",
             `Filter: **${config.enabled ? "Enabled" : "Disabled"}**`,
@@ -1245,14 +1255,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
     if (interaction.commandName === "duty-panel") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageRoles)) {
-        await interaction.reply({ content: "You need Manage Roles permission to post the moderator duty panel.", ephemeral: true });
+        await replyCommand({ content: "You need Manage Roles permission to post the moderator duty panel.", ephemeral: true });
         return;
       }
       const destination = interaction.options.getChannel("channel", true);
       const onDutyRoleId = interaction.options.getRole("on_duty_role", true).id;
       const offDutyRoleId = interaction.options.getRole("off_duty_role", true).id;
       if (onDutyRoleId === offDutyRoleId) {
-        await interaction.reply({ content: "Choose two different roles for On Duty and Off Duty.", ephemeral: true });
+        await replyCommand({ content: "Choose two different roles for On Duty and Off Duty.", ephemeral: true });
         return;
       }
       const [onDutyRole, offDutyRole, botMember] = await Promise.all([
@@ -1261,7 +1271,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (!onDutyRole || !offDutyRole || onDutyRole.managed || offDutyRole.managed ||
           !onDutyRole.editable || !offDutyRole.editable ||
           !botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
-        await interaction.reply({ content: "I cannot assign these roles. Give me Manage Roles and move my bot role above both duty roles.", ephemeral: true });
+        await replyCommand({ content: "I cannot assign these roles. Give me Manage Roles and move my bot role above both duty roles.", ephemeral: true });
         return;
       }
       const buttons = new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -1272,17 +1282,17 @@ client.on(Events.InteractionCreate, async (interaction) => {
         content: "**Moderator Duty Status**\nUse the buttons below to update your status. Only members with the Discord **Moderate Members** permission can use this panel. Your On Duty and Off Duty roles will be switched automatically.",
         components: [buttons], allowedMentions: { parse: [] }
       });
-      await interaction.reply({ content: "Moderator duty panel posted.", ephemeral: true });
+      await replyCommand({ content: "Moderator duty panel posted.", ephemeral: true });
       return;
     }
     if (interaction.commandName === "role-panel") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageRoles)) {
-        await interaction.reply({ content: "You need Manage Roles permission.", ephemeral: true });
+        await replyCommand({ content: "You need Manage Roles permission.", ephemeral: true });
         return;
       }
       const destination = interaction.options.getChannel("channel", true);
       if (destination.type !== ChannelType.GuildText && destination.type !== ChannelType.GuildAnnouncement) {
-        await interaction.reply({ content: "Choose a text or announcement channel.", ephemeral: true });
+        await replyCommand({ content: "Choose a text or announcement channel.", ephemeral: true });
         return;
       }
       const settings = await prisma.guildSettings.findUnique({ where: { guildId: guild.id } });
@@ -1290,7 +1300,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const roles = (await Promise.all(roleIds.map((id) => guild.roles.fetch(id).catch(() => null))))
         .filter((role): role is NonNullable<typeof role> => Boolean(role && !role.managed && role.editable));
       if (!roles.length) {
-        await interaction.reply({ content: "No assignable self-service roles are configured. Configure them in the dashboard first.", ephemeral: true });
+        await replyCommand({ content: "No assignable self-service roles are configured. Configure them in the dashboard first.", ephemeral: true });
         return;
       }
       const rows: ActionRowBuilder<ButtonBuilder>[] = [];
@@ -1304,24 +1314,24 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const heading = interaction.options.getString("title")?.trim() || "Choose your server roles";
       await (destination as TextChannel).send({ content: heading, components: rows, allowedMentions: { parse: [] } });
       await sendBotActionLog(guild, "SELF_ROLE_PANEL_POSTED", actorId, "Posted self-service role panel in <#" + destination.id + "> with " + roles.length + " roles.").catch((error) => console.error("Role panel log failed", error));
-      await interaction.reply({ content: "Self-service role panel posted.", ephemeral: true });
+      await replyCommand({ content: "Self-service role panel posted.", ephemeral: true });
       return;
     }
     if (interaction.commandName === "self-role") {
       const roleId = interaction.options.getString("role_id", true).trim();
       if (!/^\d{17,20}$/.test(roleId)) {
-        await interaction.reply({ content: "Enter a valid role ID.", ephemeral: true });
+        await replyCommand({ content: "Enter a valid role ID.", ephemeral: true });
         return;
       }
       const settings = await prisma.guildSettings.findUnique({ where: { guildId: guild.id } });
       const allowedRoles = settings?.selfRoleIds ?? [];
       if (!allowedRoles.includes(roleId)) {
-        await interaction.reply({ content: "That role is not enabled for self-service.", ephemeral: true });
+        await replyCommand({ content: "That role is not enabled for self-service.", ephemeral: true });
         return;
       }
       const role = await guild.roles.fetch(roleId);
       if (!role || role.managed || !role.editable) {
-        await interaction.reply({ content: "I cannot assign that role. Check my role hierarchy and permissions.", ephemeral: true });
+        await replyCommand({ content: "I cannot assign that role. Check my role hierarchy and permissions.", ephemeral: true });
         return;
       }
       const member = await guild.members.fetch(actorId);
@@ -1334,26 +1344,26 @@ client.on(Events.InteractionCreate, async (interaction) => {
         metadata: { roleId, roleName: role.name }
       } }).catch((error) => console.error("Self-role audit failed", error));
       await sendBotActionLog(guild, removing ? "SELF_ROLE_REMOVE" : "SELF_ROLE_ADD", actorId, "Self-service role " + (removing ? "removed: " : "added: ") + role.name, actorId).catch((error) => console.error("Self-role log failed", error));
-      await interaction.reply({ content: removing ? `Removed **${role.name}** from your roles.` : `Added **${role.name}** to your roles.`, ephemeral: true });
+      await replyCommand({ content: removing ? `Removed **${role.name}** from your roles.` : `Added **${role.name}** to your roles.`, ephemeral: true });
       return;
     }
 
     if (interaction.commandName === "voice-disconnect") {
       if (!hasPermission(interaction, PermissionFlagsBits.MoveMembers)) {
-        await interaction.reply({ content: "You need Move Members permission to disconnect users from voice channels.", ephemeral: true });
+        await replyCommand({ content: "You need Move Members permission to disconnect users from voice channels.", ephemeral: true });
         return;
       }
 
       const selectedChannel = interaction.options.getChannel("channel", true);
       const channel = await guild.channels.fetch(selectedChannel.id);
       if (!channel || (channel.type !== ChannelType.GuildVoice && channel.type !== ChannelType.GuildStageVoice)) {
-        await interaction.reply({ content: "Select a voice or stage channel.", ephemeral: true });
+        await replyCommand({ content: "Select a voice or stage channel.", ephemeral: true });
         return;
       }
       const reason = interaction.options.getString("reason")?.trim() || "Voice channel moderation";
       const botMember = await guild.members.fetchMe();
       if (!botMember.permissionsIn(channel).has(PermissionFlagsBits.MoveMembers)) {
-        await interaction.reply({ content: "I need the Move Members permission in that voice channel.", ephemeral: true });
+        await replyCommand({ content: "I need the Move Members permission in that voice channel.", ephemeral: true });
         return;
       }
 
@@ -1361,20 +1371,20 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (targetUser) {
         const target = await guild.members.fetch(targetUser.id).catch(() => null);
         if (!target) {
-          await interaction.reply({ content: "That member is not in this server.", ephemeral: true });
+          await replyCommand({ content: "That member is not in this server.", ephemeral: true });
           return;
         }
         if (target.voice.channelId !== channel.id) {
-          await interaction.reply({ content: "That member is not connected to the selected voice channel.", ephemeral: true });
+          await replyCommand({ content: "That member is not connected to the selected voice channel.", ephemeral: true });
           return;
         }
         const eligibility = await canModerateTarget(guild.id, actorId, target.id);
         if (!eligibility.allowed) {
-          await interaction.reply({ content: eligibility.reason, ephemeral: true });
+          await replyCommand({ content: eligibility.reason, ephemeral: true });
           return;
         }
         if (target.roles.highest.comparePositionTo(botMember.roles.highest) >= 0) {
-          await interaction.reply({ content: "I cannot move this member because their highest role is not below my highest role.", ephemeral: true });
+          await replyCommand({ content: "I cannot move this member because their highest role is not below my highest role.", ephemeral: true });
           return;
         }
         await target.voice.setChannel(null, reason);
@@ -1387,7 +1397,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         if (logChannel && logChannel.isTextBased() && "send" in logChannel) {
           await logChannel.send({ content: `🔊 **Voice disconnect**\nMember: <@${target.id}>\nChannel: <#${channel.id}>\nModerator: <@${actorId}>\nReason: ${reason}\nCase: #${entry.caseNumber}` }).catch(() => undefined);
         }
-        await interaction.reply({ content: `Disconnected <@${target.id}> from <#${channel.id}> · Case #${entry.caseNumber}`, ephemeral: true });
+        await replyCommand({ content: `Disconnected <@${target.id}> from <#${channel.id}> · Case #${entry.caseNumber}`, ephemeral: true });
         return;
       }
 
@@ -1400,7 +1410,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         member.roles.highest.comparePositionTo(botMember.roles.highest) < 0
       );
       if (!members.length) {
-        await interaction.reply({ content: "There are no eligible members to disconnect from that channel.", ephemeral: true });
+        await replyCommand({ content: "There are no eligible members to disconnect from that channel.", ephemeral: true });
         return;
       }
 
@@ -1408,7 +1418,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         new ButtonBuilder().setCustomId("voice-disconnect-confirm").setLabel("Disconnect everyone").setStyle(ButtonStyle.Danger),
         new ButtonBuilder().setCustomId("voice-disconnect-cancel").setLabel("Cancel").setStyle(ButtonStyle.Secondary)
       );
-      await interaction.reply({
+      await replyCommand({
         content: `**Confirm voice disconnect**\nChannel: <#${channel.id}>\nEligible members: **${members.length}**\nYourself, the server owner and bots are excluded.\nReason: ${reason}\nThis will disconnect everyone listed above. Confirm within 30 seconds.`,
         components: [buttons],
         ephemeral: true
@@ -1457,13 +1467,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
 
     if (interaction.commandName === "ping") {
-      await interaction.reply({ content: `Pong · ${client.ws.ping}ms`, ephemeral: true });
+      await replyCommand({ content: `Pong · ${client.ws.ping}ms`, ephemeral: true });
       return;
     }
 
     if (interaction.commandName === "warn" || interaction.commandName === "warnings") {
       if (!hasPermission(interaction, PermissionFlagsBits.ModerateMembers)) {
-        await interaction.reply({ content: "You need Moderate Members permission.", ephemeral: true });
+        await replyCommand({ content: "You need Moderate Members permission.", ephemeral: true });
         return;
       }
       const target = interaction.options.getUser("member", true);
@@ -1475,12 +1485,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
         });
         const activeCases = cases.filter(entry => { const meta = entry.metadata as { expiresAt?: string } | null; return !meta?.expiresAt || new Date(meta.expiresAt).getTime() > Date.now(); }).slice(0, 10);
         const rows = activeCases.map(entry => { const meta = entry.metadata as { expiresAt?: string } | null; const expiry = meta?.expiresAt ? " · expires <t:" + Math.floor(new Date(meta.expiresAt).getTime() / 1000) + ":R>" : ""; return "• #" + entry.caseNumber + " · <t:" + Math.floor(entry.createdAt.getTime() / 1000) + ":R>" + expiry + " · " + entry.reason; });
-        await interaction.reply({ content: rows.length ? "Active warnings for <@" + target.id + ">:\n" + rows.join("\n") : "No active warnings found.", ephemeral: true });
+        await replyCommand({ content: rows.length ? "Active warnings for <@" + target.id + ">:\n" + rows.join("\n") : "No active warnings found.", ephemeral: true });
         return;
       }
       const eligibility = await canModerateTarget(guild.id, actorId, target.id);
       if (!eligibility.allowed) {
-        await interaction.reply({ content: eligibility.reason, ephemeral: true });
+        await replyCommand({ content: eligibility.reason, ephemeral: true });
         return;
       }
       const reason = interaction.options.getString("reason", true);
@@ -1529,7 +1539,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       } catch (error) {
         console.warn("Could not DM warning to member " + target.id + "; their DMs may be closed.", error);
       }
-      await interaction.reply({
+      await replyCommand({
         content: "Warning recorded for <@!" + target.id + "> · Case #" + entry.caseNumber + ". " + (dmSent ? "The member was notified by DM." : "The warning DM could not be delivered; the case is still recorded.") + escalationMessage,
         ephemeral: true
       });
@@ -1537,31 +1547,31 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
 
     if (interaction.commandName === "tempban") {
-      if (!hasPermission(interaction, PermissionFlagsBits.BanMembers)) { await interaction.reply({ content: "You need Ban Members permission.", ephemeral: true }); return; }
+      if (!hasPermission(interaction, PermissionFlagsBits.BanMembers)) { await replyCommand({ content: "You need Ban Members permission.", ephemeral: true }); return; }
       const target = interaction.options.getUser("member", true);
       const reason = interaction.options.getString("reason", true);
       const minutes = interaction.options.getInteger("minutes", true);
       const eligibility = await canModerateTarget(guild.id, actorId, target.id);
-      if (!eligibility.allowed) { await interaction.reply({ content: eligibility.reason, ephemeral: true }); return; }
+      if (!eligibility.allowed) { await replyCommand({ content: eligibility.reason, ephemeral: true }); return; }
       const member = await guild.members.fetch(target.id);
       const botMember = await guild.members.fetchMe();
-      if (!member.bannable || !botMember.permissions.has(PermissionFlagsBits.BanMembers)) { await interaction.reply({ content: "I cannot ban this member. Check my Ban Members permission and role hierarchy.", ephemeral: true }); return; }
+      if (!member.bannable || !botMember.permissions.has(PermissionFlagsBits.BanMembers)) { await replyCommand({ content: "I cannot ban this member. Check my Ban Members permission and role hierarchy.", ephemeral: true }); return; }
       const executeAt = new Date(Date.now() + minutes * 60_000);
       const job = await prisma.scheduledAction.create({ data: { guildId: guild.id, kind: "TEMP_UNBAN", targetId: target.id, actorId, executeAt, metadata: { reason, durationMinutes: minutes } } });
       try { await member.ban({ reason: reason + " · Temporary ban for " + minutes + " minute(s)", deleteMessageSeconds: 0 }); }
       catch (error) { await prisma.scheduledAction.update({ where: { id: job.id }, data: { status: "FAILED", lastError: error instanceof Error ? error.message : "Ban failed." } }); throw error; }
       const entry = await recordCase(guild.id, target.id, actorId, "TEMP_BAN", reason, { durationMinutes: minutes, unbanAt: executeAt.toISOString(), scheduledActionId: job.id });
       await sendBotActionLog(guild, "TEMP_BAN_CREATED", actorId, "Temporarily banned " + target.tag + " for " + minutes + " minute(s). Automatic unban scheduled.", target.id).catch(() => undefined);
-      await interaction.reply({ content: "Temporarily banned <@" + target.id + "> for " + minutes + " minute(s). Automatic unban is scheduled for <t:" + Math.floor(executeAt.getTime() / 1000) + ":F> · Case #" + entry.caseNumber + ".", ephemeral: true });
+      await replyCommand({ content: "Temporarily banned <@" + target.id + "> for " + minutes + " minute(s). Automatic unban is scheduled for <t:" + Math.floor(executeAt.getTime() / 1000) + ":F> · Case #" + entry.caseNumber + ".", ephemeral: true });
       return;
     }
 
     if (interaction.commandName === "lockdown") {
-      if (!hasPermission(interaction, PermissionFlagsBits.ManageChannels)) { await interaction.reply({ content: "Manage Channels permission is required.", ephemeral: true }); return; }
+      if (!hasPermission(interaction, PermissionFlagsBits.ManageChannels)) { await replyCommand({ content: "Manage Channels permission is required.", ephemeral: true }); return; }
       const botMember = await guild.members.fetchMe();
-      if (!botMember.permissions.has(PermissionFlagsBits.ManageChannels)) { await interaction.reply({ content: "I need Manage Channels permission to lock text channels.", ephemeral: true }); return; }
+      if (!botMember.permissions.has(PermissionFlagsBits.ManageChannels)) { await replyCommand({ content: "I need Manage Channels permission to lock text channels.", ephemeral: true }); return; }
       const existing = await prisma.auditEvent.findMany({ where: { guildId: guild.id, action: "SERVER_LOCKDOWN_ACTIVE" }, orderBy: { createdAt: "desc" }, take: 10 });
-      if (existing.some(row => ["pending", "active"].includes(String((row.metadata as {status?:string} | null)?.status)))) { await interaction.reply({ content: "A server lockdown is already active. Use /unlockdown to restore the saved permissions.", ephemeral: true }); return; }
+      if (existing.some(row => ["pending", "active"].includes(String((row.metadata as {status?:string} | null)?.status)))) { await replyCommand({ content: "A server lockdown is already active. Use /unlockdown to restore the saved permissions.", ephemeral: true }); return; }
       await interaction.deferReply({ ephemeral: true });
       const channels = await guild.channels.fetch();
       if (!channels) throw new Error("Could not fetch server channels for lockdown.");
@@ -1595,7 +1605,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
 
     if (interaction.commandName === "unlockdown") {
-      if (!hasPermission(interaction, PermissionFlagsBits.ManageChannels)) { await interaction.reply({ content: "Manage Channels permission is required.", ephemeral: true }); return; }
+      if (!hasPermission(interaction, PermissionFlagsBits.ManageChannels)) { await replyCommand({ content: "Manage Channels permission is required.", ephemeral: true }); return; }
       await interaction.deferReply({ ephemeral: true });
       const records = await prisma.auditEvent.findMany({ where: { guildId: guild.id, action: "SERVER_LOCKDOWN_ACTIVE" }, orderBy: { createdAt: "desc" }, take: 20 });
       const active = records.find(row => ["pending", "active"].includes(String((row.metadata as {status?:string} | null)?.status)));
@@ -1619,29 +1629,29 @@ client.on(Events.InteractionCreate, async (interaction) => {
       return;
     }
     if (interaction.commandName === "unban") {
-      if (!hasPermission(interaction, PermissionFlagsBits.BanMembers)) { await interaction.reply({ content: "You need Ban Members permission.", ephemeral: true }); return; }
+      if (!hasPermission(interaction, PermissionFlagsBits.BanMembers)) { await replyCommand({ content: "You need Ban Members permission.", ephemeral: true }); return; }
       const userId = interaction.options.getString("user_id", true).trim();
       const reason = interaction.options.getString("reason", true);
-      if (!/^\d{17,20}$/.test(userId)) { await interaction.reply({ content: "Enter a valid Discord user ID.", ephemeral: true }); return; }
+      if (!/^\d{17,20}$/.test(userId)) { await replyCommand({ content: "Enter a valid Discord user ID.", ephemeral: true }); return; }
       const ban = await guild.bans.fetch(userId).catch(() => null);
-      if (!ban) { await interaction.reply({ content: "That user is not currently banned.", ephemeral: true }); return; }
+      if (!ban) { await replyCommand({ content: "That user is not currently banned.", ephemeral: true }); return; }
       await guild.members.unban(userId, reason);
       const entry = await recordCase(guild.id, userId, actorId, "UNBAN", reason);
-      await interaction.reply({ content: "Ban removed for <@" + userId + "> · Case #" + entry.caseNumber, ephemeral: true });
+      await replyCommand({ content: "Ban removed for <@" + userId + "> · Case #" + entry.caseNumber, ephemeral: true });
       return;
     }
     if (interaction.commandName === "untimeout") {
-      if (!hasPermission(interaction, PermissionFlagsBits.ModerateMembers)) { await interaction.reply({ content: "You need Moderate Members permission.", ephemeral: true }); return; }
+      if (!hasPermission(interaction, PermissionFlagsBits.ModerateMembers)) { await replyCommand({ content: "You need Moderate Members permission.", ephemeral: true }); return; }
       const target = interaction.options.getUser("member", true);
       const eligibility = await canModerateTarget(guild.id, actorId, target.id);
-      if (!eligibility.allowed) { await interaction.reply({ content: eligibility.reason, ephemeral: true }); return; }
+      if (!eligibility.allowed) { await replyCommand({ content: eligibility.reason, ephemeral: true }); return; }
       const member = await guild.members.fetch(target.id);
-      if (!member.isCommunicationDisabled()) { await interaction.reply({ content: "This member does not currently have an active timeout.", ephemeral: true }); return; }
-      if (!member.moderatable) { await interaction.reply({ content: "I cannot remove this timeout. Check my permissions and role hierarchy.", ephemeral: true }); return; }
+      if (!member.isCommunicationDisabled()) { await replyCommand({ content: "This member does not currently have an active timeout.", ephemeral: true }); return; }
+      if (!member.moderatable) { await replyCommand({ content: "I cannot remove this timeout. Check my permissions and role hierarchy.", ephemeral: true }); return; }
       const reason = interaction.options.getString("reason", true);
       await member.timeout(null, reason);
       const entry = await recordCase(guild.id, target.id, actorId, "UNTIMEOUT", reason);
-      await interaction.reply({ content: "Timeout removed for <@" + target.id + "> · Case #" + entry.caseNumber, ephemeral: true });
+      await replyCommand({ content: "Timeout removed for <@" + target.id + "> · Case #" + entry.caseNumber, ephemeral: true });
       return;
     }
 
@@ -1650,14 +1660,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
         ? PermissionFlagsBits.ModerateMembers
         : interaction.commandName === "kick" ? PermissionFlagsBits.KickMembers : PermissionFlagsBits.BanMembers;
       if (!hasPermission(interaction, permission)) {
-        await interaction.reply({ content: "You do not have the required moderation permission.", ephemeral: true });
+        await replyCommand({ content: "You do not have the required moderation permission.", ephemeral: true });
         return;
       }
 
       const target = interaction.options.getUser("member", true);
       const eligibility = await canModerateTarget(guild.id, actorId, target.id);
       if (!eligibility.allowed) {
-        await interaction.reply({ content: eligibility.reason, ephemeral: true });
+        await replyCommand({ content: eligibility.reason, ephemeral: true });
         return;
       }
 
@@ -1665,20 +1675,20 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const reason = interaction.options.getString("reason", true);
       if (interaction.commandName === "timeout") {
         if (!member.moderatable) {
-          await interaction.reply({ content: "I cannot timeout this member. Check my permissions and role hierarchy.", ephemeral: true });
+          await replyCommand({ content: "I cannot timeout this member. Check my permissions and role hierarchy.", ephemeral: true });
           return;
         }
         const minutes = interaction.options.getInteger("minutes", true);
         await member.timeout(minutes * 60_000, reason);
       } else if (interaction.commandName === "kick") {
         if (!member.kickable) {
-          await interaction.reply({ content: "I cannot kick this member. Check my permissions and role hierarchy.", ephemeral: true });
+          await replyCommand({ content: "I cannot kick this member. Check my permissions and role hierarchy.", ephemeral: true });
           return;
         }
         await member.kick(reason);
       } else {
         if (!member.bannable) {
-          await interaction.reply({ content: "I cannot ban this member. Check my permissions and role hierarchy.", ephemeral: true });
+          await replyCommand({ content: "I cannot ban this member. Check my permissions and role hierarchy.", ephemeral: true });
           return;
         }
         await member.ban({ reason });
@@ -1686,19 +1696,19 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
       const type = interaction.commandName.toUpperCase();
       const entry = await recordCase(guild.id, target.id, actorId, type, reason);
-      await interaction.reply({ content: `${type} completed for <@${target.id}> · Case #${entry.caseNumber}`, ephemeral: true });
+      await replyCommand({ content: `${type} completed for <@${target.id}> · Case #${entry.caseNumber}`, ephemeral: true });
       return;
     }
 
     if (interaction.commandName === "purge-user") {
       if (!hasPermission(interaction, PermissionFlagsBits.ManageMessages)) {
-        await interaction.reply({ content: "You need Manage Messages permission.", ephemeral: true });
+        await replyCommand({ content: "You need Manage Messages permission.", ephemeral: true });
         return;
       }
 
       const target = interaction.options.getUser("member", true);
       if (target.bot) {
-        await interaction.reply({ content: "Bot messages are excluded.", ephemeral: true });
+        await replyCommand({ content: "Bot messages are excluded.", ephemeral: true });
         return;
       }
 
@@ -1709,7 +1719,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const afterTime = afterInput ? Date.parse(afterInput + "T00:00:00.000Z") : undefined;
       const beforeTime = beforeInput ? Date.parse(beforeInput + "T00:00:00.000Z") : undefined;
       if ((afterInput && (!/^\d{4}-\d{2}-\d{2}$/.test(afterInput) || !Number.isFinite(afterTime))) || (beforeInput && (!/^\d{4}-\d{2}-\d{2}$/.test(beforeInput) || !Number.isFinite(beforeTime))) || (afterTime !== undefined && beforeTime !== undefined && afterTime >= beforeTime)) {
-        await interaction.reply({ content: "Use valid YYYY-MM-DD dates, with date_after earlier than date_before.", ephemeral: true });
+        await replyCommand({ content: "Use valid YYYY-MM-DD dates, with date_after earlier than date_before.", ephemeral: true });
         return;
       }
       const botMember = await guild.members.fetchMe();
@@ -1722,7 +1732,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       } else {
         const current = interaction.channel;
         if (!current || (current.type !== ChannelType.GuildText && current.type !== ChannelType.GuildAnnouncement)) {
-          await interaction.reply({ content: "Use this command in a server text channel, or select the entire server scope.", ephemeral: true });
+          await replyCommand({ content: "Use this command in a server text channel, or select the entire server scope.", ephemeral: true });
           return;
         }
         selectedChannels = [current as TextChannel];
@@ -1738,7 +1748,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       );
       let skippedChannels = selectedChannels.length - accessibleChannels.length;
       if (!accessibleChannels.length) {
-        await interaction.reply({ content: "I do not have View Channel, Read Message History and Manage Messages in any selected text channel.", ephemeral: true });
+        await replyCommand({ content: "I do not have View Channel, Read Message History and Manage Messages in any selected text channel.", ephemeral: true });
         return;
       }
 
@@ -1855,7 +1865,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     if (interaction.deferred || interaction.replied) {
       await interaction.followUp({ content: message, ephemeral: true }).catch(() => undefined);
     } else {
-      await interaction.reply({ content: message, ephemeral: true }).catch(() => undefined);
+      await replyCommand({ content: message, ephemeral: true }).catch(() => undefined);
     }
   }
 });
