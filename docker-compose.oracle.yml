@@ -1,0 +1,16 @@
+services:
+  noise-bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: noise-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+    ports:
+      - "127.0.0.1:3000:3000"
+    init: true
+    stop_grace_period: 30s
