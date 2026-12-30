@@ -22,6 +22,8 @@ jobs:
           node -e "const a=require('./npm-audit-full.json'); console.log('FULL AUDIT', JSON.stringify(a.metadata?.vulnerabilities ?? {})); for (const [n,v] of Object.entries(a.vulnerabilities ?? {})) console.log(n, v.severity, 'direct='+v.isDirect, 'fix='+JSON.stringify(v.fixAvailable));"
           npm audit --omit=dev --json > npm-audit-production.json || true
           node -e "const a=require('./npm-audit-production.json'); console.log('PRODUCTION AUDIT', JSON.stringify(a.metadata?.vulnerabilities ?? {})); for (const [n,v] of Object.entries(a.vulnerabilities ?? {})) console.log(n, v.severity, 'direct='+v.isDirect, 'fix='+JSON.stringify(v.fixAvailable));"
+      - name: Validate failover supervisor syntax
+        run: node --check scripts/ha-supervisor.mjs && node --check scripts/migrate-and-start.mjs
       - name: Generate Prisma client
         run: npm run db:generate
       - name: Build bot
