@@ -1,6 +1,6 @@
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, ChannelType, PermissionFlagsBits,
-  type ButtonInteraction, type Guild, type VoiceState, type TextChannel
+  type ButtonInteraction, type ChatInputCommandInteraction, type Guild, type VoiceState, type TextChannel
 } from "discord.js";
 
 export const VC_ACCESS_ROLE_ID = "1585235557393506354";
@@ -138,6 +138,59 @@ export async function handleVcRoleButton(interaction: ButtonInteraction) {
   } catch (error) {
     console.error("VC access button failed", error);
     await interaction.editReply("I couldn't grant VC access. Please try again or contact a moderator.").catch(() => undefined);
+  }
+}
+
+
+async function respondPrivately(interaction: ButtonInteraction | ChatInputCommandInteraction, message: string) {
+  if (!interaction.deferred && !interaction.replied) await interaction.deferReply({ ephemeral: true });
+  await interaction.editReply(message);
+}
+
+export async function handleVcRoleJoin(interaction: ChatInputCommandInteraction) {
+  const guild = interaction.guild;
+  if (!guild) return;
+  try {
+    await withQueue(async () => {
+      const [member, role, botMember] = await Promise.all([
+        guild.members.fetch(interaction.user.id),
+        guild.roles.fetch(VC_ACCESS_ROLE_ID),
+        guild.members.fetchMe()
+      ]);
+      if (!role) return respondPrivately(interaction, "The configured VC access role was not found. Please contact a moderator.");
+      if (member.roles.cache.has(role.id)) return respondPrivately(interaction, "You already have VC access.");
+      if (!botMember.permissions.has(PermissionFlagsBits.ManageRoles) || role.position >= botMember.roles.highest.position) {
+        return respondPrivately(interaction, "I cannot assign the VC role. Check Manage Roles and move my bot role above the VC access role.");
+      }
+      if (await roleMemberCount(guild) >= VC_ACCESS_ROLE_LIMIT) {
+        return respondPrivately(interaction, "All 3 VC access slots are occupied. Please try again later.");
+      }
+      await member.roles.add(role, "Temporary VC access requested with /vc-join");
+      await respondPrivately(interaction, "VC access granted. Join the private voice channel now; your role is removed when you disconnect.");
+    });
+  } catch (error) {
+    console.error("VC access slash command failed", error);
+    await respondPrivately(interaction, "I couldn't grant VC access. Please try again or contact a moderator.").catch(() => undefined);
+  }
+}
+
+export async function handleVcRoleLeave(interaction: ChatInputCommandInteraction) {
+  const guild = interaction.guild;
+  if (!guild) return;
+  try {
+    const [member, role] = await Promise.all([
+      guild.members.fetch(interaction.user.id),
+      guild.roles.fetch(VC_ACCESS_ROLE_ID)
+    ]);
+    if (!role || !member.roles.cache.has(VC_ACCESS_ROLE_ID)) {
+      await respondPrivately(interaction, "You don't currently hold the VC access role.");
+      return;
+    }
+    await member.roles.remove(role, "Temporary VC access released with /vc-leave");
+    await respondPrivately(interaction, "Your VC access has been released. One slot is now available.");
+  } catch (error) {
+    console.error("VC access release command failed", error);
+    await respondPrivately(interaction, "I couldn't release your VC access. Please try again.").catch(() => undefined);
   }
 }
 
