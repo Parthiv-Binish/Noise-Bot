@@ -699,6 +699,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
     } catch (error) { console.error("Poll vote failed", error); if (!interaction.replied) await interaction.reply({ content: "Could not record your vote.", ephemeral: true }).catch(() => undefined); }
     return;
   }
+  if ((interaction.isButton() || interaction.isAnySelectMenu() || interaction.isModalSubmit()) &&
+      !interaction.replied && !interaction.deferred) {
+    await interaction.reply({
+      content: "This panel control is not connected to an active Noise Bot feature yet. Please contact a server moderator.",
+      ephemeral: true
+    }).catch(error => console.error("Unrecognized component interaction could not be acknowledged", error));
+    return;
+  }
   if (!interaction.isChatInputCommand()) return;
   // Acknowledge slash commands before database or Discord API work can exceed Discord's 3-second window.
   try {
