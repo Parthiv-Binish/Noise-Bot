@@ -16,8 +16,10 @@ async function withQueue<T>(task: () => Promise<T>): Promise<T> {
 }
 
 async function roleMemberCount(guild: Guild) {
-  const members = await guild.members.fetch();
-  return members.filter(member => member.roles.cache.has(VC_ACCESS_ROLE_ID)).size;
+  // Avoid fetching the entire guild on every button click: this can hit Discord
+  // gateway rate limits and crash the process. Role members already in cache
+  // are maintained by the Guild Members intent and role updates.
+  return guild.roles.cache.get(VC_ACCESS_ROLE_ID)?.members.size ?? 0;
 }
 
 export async function ensureVcAccessPanel(guild: Guild) {
@@ -110,7 +112,7 @@ export async function ensureVcAccessPanel(guild: Guild) {
 export async function handleVcRoleButton(interaction: ButtonInteraction) {
   const guild = interaction.guild;
   if (!guild) return;
-  await interaction.deferReply({ ephemeral: true });
+  if (!interaction.deferred && !interaction.replied) await interaction.deferReply({ ephemeral: true });
   try {
     await withQueue(async () => {
       const member = await guild.members.fetch(interaction.user.id);
