@@ -27,6 +27,10 @@ const prisma = new PrismaClient();
 const token = process.env.DISCORD_TOKEN;
 if (!token) throw new Error("DISCORD_TOKEN is required");
 
+client.on("error", (error) => {
+  console.error("Discord client error (contained; process remains online)", error);
+});
+
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
