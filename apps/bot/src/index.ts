@@ -27,10 +27,6 @@ const prisma = new PrismaClient();
 const token = process.env.DISCORD_TOKEN;
 if (!token) throw new Error("DISCORD_TOKEN is required");
 
-client.on("error", (error) => {
-  console.error("Discord client error (contained; process remains online)", error);
-});
-
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -40,6 +36,10 @@ const client = new Client({
     GatewayIntentBits.GuildVoiceStates
   ]
 });
+client.on("error", (error) => {
+  console.error("Discord client error (contained; process remains online)", error);
+});
+
 const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;
 const normalizeDiscordChannelName = (value: string) => value.normalize("NFKC").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
 function channelNameDistance(a: string, b: string) {
